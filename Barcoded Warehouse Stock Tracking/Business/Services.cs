@@ -14,12 +14,12 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
         public string Name { get; set; }
         public string Category { get; set; }
         public string Unit { get; set; }
-        public double UnitPrice { get; set; }
-        public double CostPrice { get; set; }
-        public double StockQty { get; set; }
-        public double CriticalStock { get; set; }
-        public double TotalSoldQty { get; set; }
-        public double TotalRevenue { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal CostPrice { get; set; }
+        public decimal StockQty { get; set; }
+        public decimal CriticalStock { get; set; }
+        public decimal TotalSoldQty { get; set; }
+        public decimal TotalRevenue { get; set; }
     }
 
     public class ProductService
@@ -174,7 +174,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
             }).ToList();
         }
 
-        public bool QuickStockIn(WarehouseContext context, long productId, double addQty, string reason, long? userId)
+        public bool QuickStockIn(WarehouseContext context, long productId, decimal addQty, string reason, long? userId)
         {
             var p = context.Products.Find(productId);
             if (p == null) return false;
@@ -199,7 +199,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
             return true;
         }
 
-        public bool QuickPriceUpdate(WarehouseContext context, long productId, double newUnitPrice, double newCostPrice)
+        public bool QuickPriceUpdate(WarehouseContext context, long productId, decimal newUnitPrice, decimal newCostPrice)
         {
             var p = context.Products.Find(productId);
             if (p == null) return false;
@@ -211,7 +211,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
             return true;
         }
 
-        public int ApplyBulkPriceAdjustment(WarehouseContext context, List<long> productIds, string categoryFilter, double percentage, bool isDiscount, string targetField, bool roundToTwoDecimals)
+        public int ApplyBulkPriceAdjustment(WarehouseContext context, List<long> productIds, string categoryFilter, decimal percentage, bool isDiscount, string targetField, bool roundToTwoDecimals)
         {
             var query = context.Products.Where(p => p.IsActive == 1);
 
@@ -227,21 +227,21 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
             var products = query.ToList();
             if (products.Count == 0) return 0;
 
-            double multiplier = isDiscount ? (1.0 - (percentage / 100.0)) : (1.0 + (percentage / 100.0));
+            decimal multiplier = isDiscount ? (1.0m - (percentage / 100.0m)) : (1.0m + (percentage / 100.0m));
 
             foreach (var p in products)
             {
                 if (targetField == "Satış Fiyatı" || targetField == "Her İkisi")
                 {
-                    double newPrice = p.UnitPrice * multiplier;
-                    if (roundToTwoDecimals) newPrice = Math.Round(newPrice, 2);
+                    decimal newPrice = p.UnitPrice * multiplier;
+                    if (roundToTwoDecimals) newPrice = NumberHelper.RoundCurrency(newPrice);
                     p.UnitPrice = Math.Max(0, newPrice);
                 }
 
                 if (targetField == "Maliyet Fiyatı" || targetField == "Her İkisi")
                 {
-                    double newPrice = p.CostPrice * multiplier;
-                    if (roundToTwoDecimals) newPrice = Math.Round(newPrice, 2);
+                    decimal newPrice = p.CostPrice * multiplier;
+                    if (roundToTwoDecimals) newPrice = NumberHelper.RoundCurrency(newPrice);
                     p.CostPrice = Math.Max(0, newPrice);
                 }
             }
@@ -262,14 +262,14 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
             return _context.Products.Count(p => p.IsActive == 1);
         }
 
-        public double GetTodaySalesTotal()
+        public decimal GetTodaySalesTotal()
         {
             var today = DateTime.Today;
             var sales = _context.Sales.Where(s => s.Status == "Completed" && s.CreatedAt >= today).ToList();
             return sales.Sum(s => s.GrandTotal);
         }
 
-        public double GetTotalPendingBalance()
+        public decimal GetTotalPendingBalance()
         {
             return Database.GetTotalPendingBalance();
         }
@@ -314,3 +314,4 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
         }
     }
 }
+

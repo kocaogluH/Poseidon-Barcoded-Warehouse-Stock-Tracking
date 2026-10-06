@@ -343,7 +343,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
         private void AddCollection()
         {
             if (_cmbCustomer.SelectedValue == null) return;
-            if (!double.TryParse(_txtAmount.Text, out double amt) || amt <= 0) return;
+            if (!Business.NumberHelper.TryParseDecimal(_txtAmount.Text, out decimal amt) || amt <= 0m) return;
             try
             {
                 Database.AddCollection((long)_cmbCustomer.SelectedValue, _cmbMethod.Text, amt, Session.UserId ?? 0);
@@ -355,3 +355,4 @@ namespace Barcoded_Warehouse_Stock_Tracking
         }
     }
 }
+

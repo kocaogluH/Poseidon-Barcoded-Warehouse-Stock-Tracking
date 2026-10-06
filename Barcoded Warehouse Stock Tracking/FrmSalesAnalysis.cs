@@ -250,7 +250,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
 
             if (string.IsNullOrWhiteSpace(input)) return;
 
-            if (double.TryParse(input, out double addQty) && addQty > 0)
+            if (NumberHelper.TryParseDecimal(input, out decimal addQty) && addQty > 0)
             {
                 bool success = _productService.QuickStockIn(_context, item.ProductId, addQty, "Analiz Ekranı Hızlı Stok Girişi", Session.UserId);
                 if (success)
@@ -281,7 +281,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
 
             if (string.IsNullOrWhiteSpace(inputPrice)) return;
 
-            if (double.TryParse(inputPrice, out double newPrice) && newPrice >= 0)
+            if (NumberHelper.TryParseDecimal(inputPrice, out decimal newPrice) && newPrice >= 0)
             {
                 bool success = _productService.QuickPriceUpdate(_context, item.ProductId, newPrice, item.CostPrice);
                 if (success)
@@ -346,3 +346,4 @@ namespace Barcoded_Warehouse_Stock_Tracking
         }
     }
 }
+

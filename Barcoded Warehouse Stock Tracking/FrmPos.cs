@@ -336,9 +336,9 @@ namespace Barcoded_Warehouse_Stock_Tracking
         {
             var bc = _txtBarcode.Text.Trim();
             if (string.IsNullOrEmpty(bc)) return;
-            if (Database.TryGetProductForSale(bc, out long pid, out string name, out double price, out double stock, out string unit))
+            if (Database.TryGetProductForSale(bc, out long pid, out string name, out decimal price, out decimal stock, out string unit))
             {
-                double qty = (double)_numQty.Value;
+                decimal qty = _numQty.Value;
                 _cartItems.Add(new Database.SaleItemInput
                 {
                     ProductId = pid,
@@ -364,12 +364,12 @@ namespace Barcoded_Warehouse_Stock_Tracking
 
         private void UpdateTotals()
         {
-            double subtotal = 0;
+            decimal subtotal = 0;
             foreach (var it in _cartItems) subtotal += it.UnitPrice * it.Quantity;
-            double.TryParse(_txtDiscount.Text, out double disc);
-            double.TryParse(_txtCard.Text, out double card);
-            double grand = subtotal - disc;
-            double cash = grand - card;
+            Business.NumberHelper.TryParseDecimal(_txtDiscount.Text, out decimal disc);
+            Business.NumberHelper.TryParseDecimal(_txtCard.Text, out decimal card);
+            decimal grand = subtotal - disc;
+            decimal cash = grand - card;
             _txtCash.Text = cash.ToString("N2");
             _lblTotal.Text = $"Toplam:  {grand:N2} TL\nÖdeme:  {(card + cash):N2} TL";
         }
@@ -379,11 +379,11 @@ namespace Barcoded_Warehouse_Stock_Tracking
             if (_cartItems.Count == 0) return;
             try
             {
-                double.TryParse(_txtDiscount.Text, out double disc);
-                double.TryParse(_txtCard.Text, out double cardVal);
-                double.TryParse(_txtCash.Text, out double cashVal);
+                Business.NumberHelper.TryParseDecimal(_txtDiscount.Text, out decimal disc);
+                Business.NumberHelper.TryParseDecimal(_txtCard.Text, out decimal cardVal);
+                Business.NumberHelper.TryParseDecimal(_txtCash.Text, out decimal cashVal);
 
-                var payments = new List<(string, double)>();
+                var payments = new List<(string Method, decimal Amount)>();
                 if (cashVal > 0) payments.Add(("Cash", cashVal));
                 if (cardVal > 0) payments.Add(("Card", cardVal));
 
@@ -401,7 +401,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
             catch (Exception ex) { MessageBox.Show(ex.Message); }
         }
 
-        private void PrintReceipt(string saleNo, List<Database.SaleItemInput> items, double disc, double grand)
+        private void PrintReceipt(string saleNo, List<Database.SaleItemInput> items, decimal disc, decimal grand)
         {
             try
             {
@@ -445,11 +445,11 @@ namespace Barcoded_Warehouse_Stock_Tracking
             }
             catch (Exception ex) { MessageBox.Show("Yazıcı hatası: " + ex.Message); }
         }
-        private double GetGrandTotal()
+        private decimal GetGrandTotal()
         {
-            double total = 0;
+            decimal total = 0;
             foreach (var it in _cartItems) total += it.Quantity * it.UnitPrice;
-            double.TryParse(_txtDiscount.Text, out double disc);
+            Business.NumberHelper.TryParseDecimal(_txtDiscount.Text, out decimal disc);
             return total - disc;
         }
 
@@ -494,3 +494,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
         }
     }
 }
+
+
+
+

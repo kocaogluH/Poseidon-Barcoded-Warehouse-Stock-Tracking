@@ -675,7 +675,7 @@ CREATE TABLE IF NOT EXISTS SaleReturnItems (
                 cmd.CommandText = "INSERT INTO Products(Barcode, Name, UnitPrice) VALUES(@b,@n,@p)";
                 cmd.Parameters.AddWithValue("@b", barcode);
                 cmd.Parameters.AddWithValue("@n", name);
-                cmd.Parameters.AddWithValue("@p", Convert.ToDouble(unitPrice, CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("@p", Convert.ToDecimal(unitPrice, CultureInfo.InvariantCulture));
                 conn.Open();
                 cmd.ExecuteNonQuery();
             }
@@ -695,7 +695,7 @@ CREATE TABLE IF NOT EXISTS SaleReturnItems (
             }
         }
 
-        private static (long Id, string Barcode, string Name, double UnitPrice) GetProductByBarcode(SQLiteConnection conn, string barcode)
+        private static (long Id, string Barcode, string Name, decimal UnitPrice) GetProductByBarcode(SQLiteConnection conn, string barcode)
         {
             using (var cmd = conn.CreateCommand())
             {
@@ -708,7 +708,7 @@ CREATE TABLE IF NOT EXISTS SaleReturnItems (
                         throw new InvalidOperationException("Ürün bulunamadı: " + barcode);
                     }
 
-                    return (r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetDouble(3));
+                    return (r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetDecimal(3));
                 }
             }
         }
@@ -731,7 +731,7 @@ ORDER BY datetime(CreatedAt) DESC;";
             }
         }
 
-        public static void InsertMovement(string barcode, double quantity, string type, DateTime date)
+        public static void InsertMovement(string barcode, decimal quantity, string type, DateTime date)
         {
             using (var conn = GetConnection())
             {
@@ -740,7 +740,7 @@ ORDER BY datetime(CreatedAt) DESC;";
                 {
                     var product = GetProductByBarcode(conn, barcode);
 
-                    double signedQty = string.Equals(type, "Çıkış", StringComparison.OrdinalIgnoreCase) ? -quantity : quantity;
+                    decimal signedQty = string.Equals(type, "Çıkış", StringComparison.OrdinalIgnoreCase) ? -quantity : quantity;
 
                     using (var cmd = conn.CreateCommand())
                     {
@@ -776,11 +776,11 @@ VALUES(@pid, @b, @q, @t, NULL, 'Manual', NULL, @dt, NULL);";
             public string BarcodeSnapshot { get; set; }
             public string NameSnapshot { get; set; }
             public string UnitSnapshot { get; set; } = "Adet";
-            public double UnitPrice { get; set; }
-            public double Quantity { get; set; }
+            public decimal UnitPrice { get; set; }
+            public decimal Quantity { get; set; }
         }
 
-        public static bool TryGetProductForSale(string barcode, out long productId, out string name, out double unitPrice, out double stockQty, out string unit)
+        public static bool TryGetProductForSale(string barcode, out long productId, out string name, out decimal unitPrice, out decimal stockQty, out string unit)
         {
             productId = 0;
             name = null;
@@ -799,8 +799,8 @@ VALUES(@pid, @b, @q, @t, NULL, 'Manual', NULL, @dt, NULL);";
                     if (!r.Read()) return false;
                     productId = r.GetInt64(0);
                     name = r.GetString(1);
-                    unitPrice = r.GetDouble(2);
-                    stockQty = Convert.ToDouble(r.GetValue(3));
+                    unitPrice = r.GetDecimal(2);
+                    stockQty = Convert.ToDecimal(r.GetValue(3));
                     unit = r.IsDBNull(4) ? "Adet" : r.GetString(4);
                     return true;
                 }
@@ -811,15 +811,15 @@ VALUES(@pid, @b, @q, @t, NULL, 'Manual', NULL, @dt, NULL);";
             string saleNo,
             long? customerId,
             IReadOnlyList<SaleItemInput> items,
-            double discountTotal,
-            IReadOnlyList<(string Method, double Amount)> payments,
+            decimal discountTotal,
+            IReadOnlyList<(string Method, decimal Amount)> payments,
             long createdByUserId)
         {
             if (string.IsNullOrWhiteSpace(saleNo)) throw new ArgumentException("SaleNo zorunludur.", nameof(saleNo));
             if (items == null || items.Count == 0) throw new ArgumentException("Satış kalemi zorunludur.", nameof(items));
             if (payments == null || payments.Count == 0) throw new ArgumentException("Ödeme zorunludur.", nameof(payments));
 
-            double subtotal = 0;
+            decimal subtotal = 0;
             foreach (var it in items)
             {
                 if (it.Quantity <= 0) throw new InvalidOperationException("Miktar 0 olamaz.");
@@ -829,9 +829,9 @@ VALUES(@pid, @b, @q, @t, NULL, 'Manual', NULL, @dt, NULL);";
 
             if (discountTotal < 0) discountTotal = 0;
             if (discountTotal > subtotal) discountTotal = subtotal;
-            double grandTotal = subtotal - discountTotal;
+            decimal grandTotal = subtotal - discountTotal;
 
-            double paid = 0;
+            decimal paid = 0;
             foreach (var p in payments)
             {
                 if (p.Amount <= 0) continue;
@@ -840,14 +840,14 @@ VALUES(@pid, @b, @q, @t, NULL, 'Manual', NULL, @dt, NULL);";
 
             if (!customerId.HasValue)
             {
-                if (Math.Abs(paid - grandTotal) > 0.01)
+                if (Math.Abs(paid - grandTotal) > 0.01m)
                 {
                     throw new InvalidOperationException("Ödeme toplamı genel toplam ile aynı olmalıdır.");
                 }
             }
             else
             {
-                if (paid - grandTotal > 0.01)
+                if (paid - grandTotal > 0.01m)
                 {
                     throw new InvalidOperationException("Ödeme toplamı genel toplamı aşamaz (veresiye).");
                 }
@@ -879,13 +879,13 @@ SELECT last_insert_rowid();";
                     foreach (var it in items)
                     {
                         // stock check
-                        double currentStock;
+                        decimal currentStock;
                         using (var cmdStock = conn.CreateCommand())
                         {
                             cmdStock.Transaction = tx;
                             cmdStock.CommandText = "SELECT StockQty FROM Products WHERE Id = @pid";
                             cmdStock.Parameters.AddWithValue("@pid", it.ProductId);
-                            currentStock = Convert.ToDouble(cmdStock.ExecuteScalar() ?? 0);
+                            currentStock = Convert.ToDecimal(cmdStock.ExecuteScalar() ?? 0);
                         }
 
                         if (currentStock < it.Quantity)
@@ -954,7 +954,7 @@ VALUES(@pid, @b, @q, 'Çıkış', 'Sale', 'Sale', @rid, @dt, @uid);";
                     if (customerId.HasValue)
                     {
                         var due = grandTotal - paid;
-                        if (due > 0.01)
+                        if (due > 0.01m)
                         {
                             InsertCustomerTransaction(conn, tx, customerId.Value, "Sale", saleId, due);
                         }
@@ -966,7 +966,7 @@ VALUES(@pid, @b, @q, 'Çıkış', 'Sale', 'Sale', @rid, @dt, @uid);";
             }
         }
 
-        private static void InsertCustomerTransaction(SQLiteConnection conn, SQLiteTransaction tx, long customerId, string refType, long refId, double amount)
+        private static void InsertCustomerTransaction(SQLiteConnection conn, SQLiteTransaction tx, long customerId, string refType, long refId, decimal Amount)
         {
             using (var cmd = conn.CreateCommand())
             {
@@ -975,7 +975,7 @@ VALUES(@pid, @b, @q, 'Çıkış', 'Sale', 'Sale', @rid, @dt, @uid);";
                 cmd.Parameters.AddWithValue("@c", customerId);
                 cmd.Parameters.AddWithValue("@t", refType);
                 cmd.Parameters.AddWithValue("@r", refId);
-                cmd.Parameters.AddWithValue("@a", amount);
+                cmd.Parameters.AddWithValue("@a", Amount);
                 cmd.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
                 cmd.ExecuteNonQuery();
             }
@@ -984,7 +984,7 @@ VALUES(@pid, @b, @q, 'Çıkış', 'Sale', 'Sale', @rid, @dt, @uid);";
             {
                 cmd.Transaction = tx;
                 cmd.CommandText = "UPDATE Customers SET Balance = Balance + @a WHERE Id = @c";
-                cmd.Parameters.AddWithValue("@a", amount);
+                cmd.Parameters.AddWithValue("@a", Amount);
                 cmd.Parameters.AddWithValue("@c", customerId);
                 cmd.ExecuteNonQuery();
             }
@@ -1052,7 +1052,7 @@ SELECT last_insert_rowid();";
             }
         }
 
-        public static void AddCollection(long customerId, string method, double amount, long createdByUserId)
+        public static void AddCollection(long customerId, string method, decimal amount, long createdByUserId)
         {
             if (amount <= 0) throw new InvalidOperationException("Tutar 0 olamaz.");
 
@@ -1071,7 +1071,7 @@ VALUES(@c,@m,@a,@dt,@u);
 SELECT last_insert_rowid();";
                         cmd.Parameters.AddWithValue("@c", customerId);
                         cmd.Parameters.AddWithValue("@m", method);
-                        cmd.Parameters.AddWithValue("@a", amount);
+                        cmd.Parameters.AddWithValue("@a", Amount);
                         cmd.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
                         cmd.Parameters.AddWithValue("@u", createdByUserId);
                         collectionId = (long)(cmd.ExecuteScalar() ?? 0L);
@@ -1091,7 +1091,7 @@ SELECT last_insert_rowid();";
             public long ProductId { get; set; }
             public string BarcodeSnapshot { get; set; }
             public int Quantity { get; set; }
-            public double UnitPrice { get; set; }
+            public decimal UnitPrice { get; set; }
         }
 
         public static DataTable GetSaleItemsForReturn(string saleNo)
@@ -1183,7 +1183,7 @@ WHERE r.SaleId = @sid AND ri.SaleItemId = @si;";
                         }
                     }
 
-                    double total = 0;
+                    decimal total = 0;
                     foreach (var it in items) total += it.UnitPrice * it.Quantity;
 
                     long returnId;
@@ -1368,7 +1368,7 @@ ORDER BY StockQty ASC, Name;";
             }
         }
 
-        public static double GetTotalPendingBalance()
+        public static decimal GetTotalPendingBalance()
         {
             using (var conn = GetConnection())
             using (var cmd = conn.CreateCommand())
@@ -1376,7 +1376,7 @@ ORDER BY StockQty ASC, Name;";
                 cmd.CommandText = "SELECT SUM(Balance) FROM Customers WHERE IsActive = 1";
                 conn.Open();
                 var result = cmd.ExecuteScalar();
-                return result == DBNull.Value ? 0 : Convert.ToDouble(result);
+                return result == DBNull.Value ? 0 : Convert.ToDecimal(result);
             }
         }
 
@@ -1404,3 +1404,8 @@ LIMIT @limit";
         }
     }
 }
+
+
+
+
+

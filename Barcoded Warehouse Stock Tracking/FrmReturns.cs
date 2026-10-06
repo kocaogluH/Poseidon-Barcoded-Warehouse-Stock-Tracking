@@ -171,7 +171,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
                             ProductId = Convert.ToInt64(row["ProductId"]),
                             BarcodeSnapshot = row["Barcode"].ToString(),
                             Quantity = rq,
-                            UnitPrice = Convert.ToDouble(row["UnitPrice"])
+                            UnitPrice = Convert.ToDecimal(row["UnitPrice"])
                         });
                     }
                 }
@@ -193,3 +193,4 @@ namespace Barcoded_Warehouse_Stock_Tracking
         }
     }
 }
+

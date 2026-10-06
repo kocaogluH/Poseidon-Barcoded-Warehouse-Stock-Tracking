@@ -35,10 +35,10 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public string Barcode { get; set; }
         [Required, StringLength(200)]
         public string Name { get; set; }
-        public double UnitPrice { get; set; }
-        public double CostPrice { get; set; }
-        public double VatRate { get; set; }
-        public double StockQty { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal CostPrice { get; set; }
+        public decimal VatRate { get; set; }
+        public decimal StockQty { get; set; }
         public int IsActive { get; set; } = 1;
         
         // Metal & Sektörel Özelleştirme Alanları
@@ -51,7 +51,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public double Length { get; set; } = 0; // Boy / Uzunluk (metre veya mm)
         public double TheoreticalWeight { get; set; } = 0; // Teorik Metre/m2 Ağırlığı (kg)
         public string ShelfLocation { get; set; } = ""; // Depo / Saha / Raf Konumu
-        public double CriticalStock { get; set; } = 5;
+        public decimal CriticalStock { get; set; } = 5;
 
         // Geriye dönük uyumluluk alanları
         public string Material { get; set; } = "";
@@ -64,7 +64,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public long Id { get; set; }
         public long ProductId { get; set; }
         public string BarcodeSnapshot { get; set; }
-        public double Quantity { get; set; }
+        public decimal Quantity { get; set; }
         public string Type { get; set; } // Giriş, Çıkış
         public string Reason { get; set; }
         public string RefType { get; set; }
@@ -84,7 +84,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public string Name { get; set; }
         public string Phone { get; set; }
         public string Email { get; set; }
-        public double Balance { get; set; }
+        public decimal Balance { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.Now;
     }
 
@@ -95,9 +95,9 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         [Required]
         public string SaleNo { get; set; }
         public long? CustomerId { get; set; }
-        public double Subtotal { get; set; }
-        public double DiscountTotal { get; set; }
-        public double GrandTotal { get; set; }
+        public decimal Subtotal { get; set; }
+        public decimal DiscountTotal { get; set; }
+        public decimal GrandTotal { get; set; }
         public string Status { get; set; } // Completed, Returned
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public long? CreatedByUserId { get; set; }
@@ -118,9 +118,9 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public string BarcodeSnapshot { get; set; }
         public string NameSnapshot { get; set; }
         public string UnitSnapshot { get; set; } = "Adet";
-        public double UnitPrice { get; set; }
-        public double Quantity { get; set; }
-        public double LineTotal { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal Quantity { get; set; }
+        public decimal LineTotal { get; set; }
 
         [ForeignKey("SaleId")]
         public virtual Sale Sale { get; set; }
@@ -134,7 +134,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public long Id { get; set; }
         public long SaleId { get; set; }
         public string Method { get; set; } // Cash, Card
-        public double Amount { get; set; }
+        public decimal Amount { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
         [ForeignKey("SaleId")]
@@ -148,7 +148,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public long CustomerId { get; set; }
         public string RefType { get; set; }
         public long RefId { get; set; }
-        public double Amount { get; set; }
+        public decimal Amount { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
         [ForeignKey("CustomerId")]
@@ -161,7 +161,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public long Id { get; set; }
         public long CustomerId { get; set; }
         public string Method { get; set; }
-        public double Amount { get; set; }
+        public decimal Amount { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public long? CreatedByUserId { get; set; }
 
@@ -175,7 +175,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public long Id { get; set; }
         public long SaleId { get; set; }
         public string ReturnNo { get; set; }
-        public double Total { get; set; }
+        public decimal Total { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public long? CreatedByUserId { get; set; }
 
@@ -190,9 +190,9 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public long SaleReturnId { get; set; }
         public long SaleItemId { get; set; }
         public long ProductId { get; set; }
-        public double Quantity { get; set; }
-        public double UnitPrice { get; set; }
-        public double LineTotal { get; set; }
+        public decimal Quantity { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal LineTotal { get; set; }
 
         [ForeignKey("SaleReturnId")]
         public virtual SaleReturn SaleReturn { get; set; }
@@ -222,9 +222,9 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public string CustomerName { get; set; }
         public string CustomerPhone { get; set; }
         public string CustomerEmail { get; set; }
-        public double Subtotal { get; set; }
-        public double DiscountTotal { get; set; }
-        public double GrandTotal { get; set; }
+        public decimal Subtotal { get; set; }
+        public decimal DiscountTotal { get; set; }
+        public decimal GrandTotal { get; set; }
         public string Status { get; set; } = "Beklemede"; // Beklemede, Kabul Edildi, Reddedildi, İptal
         public DateTime ValidUntil { get; set; } = DateTime.Now.AddDays(15);
         public string Notes { get; set; }
@@ -246,9 +246,9 @@ namespace Barcoded_Warehouse_Stock_Tracking.Entities
         public string Barcode { get; set; }
         public string ProductName { get; set; }
         public string Unit { get; set; } = "Adet";
-        public double Quantity { get; set; }
-        public double UnitPrice { get; set; }
-        public double LineTotal { get; set; }
+        public decimal Quantity { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal LineTotal { get; set; }
 
         [ForeignKey("QuoteId")]
         public virtual Quote Quote { get; set; }

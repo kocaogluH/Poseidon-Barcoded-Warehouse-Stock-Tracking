@@ -121,11 +121,11 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
                         if (cols.Length > 3 && !string.IsNullOrWhiteSpace(cols[3])) existing.Unit = UnescapeCsv(cols[3]);
                         if (cols.Length > 4) existing.MaterialType = UnescapeCsv(cols[4]);
                         if (cols.Length > 5) existing.QualityStandard = UnescapeCsv(cols[5]);
-                        if (cols.Length > 6 && double.TryParse(cols[6], out double up)) existing.UnitPrice = up;
-                        if (cols.Length > 7 && double.TryParse(cols[7], out double cp)) existing.CostPrice = cp;
-                        if (cols.Length > 8 && double.TryParse(cols[8], out double vat)) existing.VatRate = vat;
-                        if (cols.Length > 9 && double.TryParse(cols[9], out double qty)) existing.StockQty = qty;
-                        if (cols.Length > 10 && double.TryParse(cols[10], out double cs)) existing.CriticalStock = cs;
+                        if (cols.Length > 6 && NumberHelper.TryParseDecimal(cols[6], out decimal parseUp)) existing.UnitPrice = parseUp;
+                        if (cols.Length > 7 && NumberHelper.TryParseDecimal(cols[7], out decimal parseCp)) existing.CostPrice = parseCp;
+                        if (cols.Length > 8 && NumberHelper.TryParseDecimal(cols[8], out decimal parseVat)) existing.VatRate = parseVat;
+                        if (cols.Length > 9 && NumberHelper.TryParseDecimal(cols[9], out decimal parseQty)) existing.StockQty = parseQty;
+                        if (cols.Length > 10 && NumberHelper.TryParseDecimal(cols[10], out decimal parseCs)) existing.CriticalStock = parseCs;
                         if (cols.Length > 11) existing.ShelfLocation = UnescapeCsv(cols[11]);
 
                         existing.Name = name;
@@ -143,11 +143,11 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
                             Unit = (cols.Length > 3 && !string.IsNullOrWhiteSpace(cols[3])) ? UnescapeCsv(cols[3]) : "Adet",
                             MaterialType = cols.Length > 4 ? UnescapeCsv(cols[4]) : "",
                             QualityStandard = cols.Length > 5 ? UnescapeCsv(cols[5]) : "",
-                            UnitPrice = (cols.Length > 6 && double.TryParse(cols[6], out double up)) ? up : 0,
-                            CostPrice = (cols.Length > 7 && double.TryParse(cols[7], out double cp)) ? cp : 0,
-                            VatRate = (cols.Length > 8 && double.TryParse(cols[8], out double vat)) ? vat : 20,
-                            StockQty = (cols.Length > 9 && double.TryParse(cols[9], out double qty)) ? qty : 0,
-                            CriticalStock = (cols.Length > 10 && double.TryParse(cols[10], out double cs)) ? cs : 5,
+                            UnitPrice = (cols.Length > 6 && NumberHelper.TryParseDecimal(cols[6], out decimal newUp)) ? newUp : 0m,
+                            CostPrice = (cols.Length > 7 && NumberHelper.TryParseDecimal(cols[7], out decimal newCp)) ? newCp : 0m,
+                            VatRate = (cols.Length > 8 && NumberHelper.TryParseDecimal(cols[8], out decimal newVat)) ? newVat : 20m,
+                            StockQty = (cols.Length > 9 && NumberHelper.TryParseDecimal(cols[9], out decimal newQty)) ? newQty : 0m,
+                            CriticalStock = (cols.Length > 10 && NumberHelper.TryParseDecimal(cols[10], out decimal newCs)) ? newCs : 5m,
                             ShelfLocation = cols.Length > 11 ? UnescapeCsv(cols[11]) : "",
                             IsActive = 1
                         };
@@ -232,20 +232,18 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
                         bool updated = false;
                         if (updateUnitPrice && unitPriceCol != -1 && cols.Length > unitPriceCol)
                         {
-                            string valStr = UnescapeCsv(cols[unitPriceCol]).Replace(",", ".");
-                            if (double.TryParse(valStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double up))
+                            if (NumberHelper.TryParseDecimal(cols[unitPriceCol], out decimal up3))
                             {
-                                product.UnitPrice = up;
+                                product.UnitPrice = up3;
                                 updated = true;
                             }
                         }
 
                         if (updateCostPrice && costPriceCol != -1 && cols.Length > costPriceCol)
                         {
-                            string valStr = UnescapeCsv(cols[costPriceCol]).Replace(",", ".");
-                            if (double.TryParse(valStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double cp))
+                            if (NumberHelper.TryParseDecimal(cols[costPriceCol], out decimal cp3))
                             {
-                                product.CostPrice = cp;
+                                product.CostPrice = cp3;
                                 updated = true;
                             }
                         }

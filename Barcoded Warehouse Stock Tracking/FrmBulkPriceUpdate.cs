@@ -17,9 +17,9 @@ namespace Barcoded_Warehouse_Stock_Tracking
         public string Barcode { get; set; }
         public string Name { get; set; }
         public string Category { get; set; }
-        public double CurrentPrice { get; set; }
-        public double NewPrice { get; set; }
-        public double Difference => NewPrice - CurrentPrice;
+        public decimal CurrentPrice { get; set; }
+        public decimal NewPrice { get; set; }
+        public decimal Difference => NewPrice - CurrentPrice;
     }
 
     public class FrmBulkPriceUpdate : Form
@@ -278,13 +278,13 @@ namespace Barcoded_Warehouse_Stock_Tracking
 
         private void GeneratePreview()
         {
-            if (!double.TryParse(_txtPercentage.Text.Replace(",", "."), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double perc) || perc < 0)
+            if (!NumberHelper.TryParseDecimal(_txtPercentage.Text, out decimal perc) || perc < 0)
             {
                 perc = 0;
             }
 
             bool isDiscount = (_cmbActionType.SelectedIndex == 1);
-            double multiplier = isDiscount ? (1.0 - (perc / 100.0)) : (1.0 + (perc / 100.0));
+            decimal multiplier = isDiscount ? (1.0m - (perc / 100.0m)) : (1.0m + (perc / 100.0m));
 
             string targetField = _cmbTargetField.SelectedItem?.ToString() ?? "Satış Fiyatı";
             string catFilter = (_cmbScope.SelectedIndex == 1 && _cmbCategory.SelectedItem != null) ? _cmbCategory.SelectedItem.ToString() : null;
@@ -300,10 +300,10 @@ namespace Barcoded_Warehouse_Stock_Tracking
 
             foreach (var p in products)
             {
-                double curP = (targetField == "Maliyet Fiyatı") ? p.CostPrice : p.UnitPrice;
-                double newP = curP * multiplier;
+                decimal curP = (targetField == "Maliyet Fiyatı") ? p.CostPrice : p.UnitPrice;
+                decimal newP = curP * multiplier;
 
-                if (_chkRound.Checked) newP = Math.Round(newP, 2);
+                if (_chkRound.Checked) newP = NumberHelper.RoundCurrency(newP);
 
                 _previewList.Add(new PricePreviewItem
                 {
@@ -343,7 +343,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
             string colName = _gridPreview.Columns[e.ColumnIndex].Name;
             if (colName == "CurrentPrice" || colName == "NewPrice" || colName == "Difference")
             {
-                if (e.Value != null && double.TryParse(e.Value.ToString(), out double val))
+                if (e.Value != null && NumberHelper.TryParseDecimal(e.Value.ToString(), out decimal val))
                 {
                     e.Value = val.ToString("N2") + " ₺";
                     if (colName == "Difference")
@@ -371,7 +371,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
                 return;
             }
 
-            if (!double.TryParse(_txtPercentage.Text.Replace(",", "."), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double perc))
+            if (!NumberHelper.TryParseDecimal(_txtPercentage.Text, out decimal perc))
             {
                 MessageBox.Show("Geçerli bir oran girin.", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
@@ -438,3 +438,6 @@ namespace Barcoded_Warehouse_Stock_Tracking
         }
     }
 }
+
+
+

@@ -411,13 +411,13 @@ namespace Barcoded_Warehouse_Stock_Tracking
                 return;
             }
 
-            if (!double.TryParse(_txtQty.Text, out double qty) || qty <= 0)
+            if (!NumberHelper.TryParseDecimal(_txtQty.Text, out decimal qty) || qty <= 0)
             {
                 MessageBox.Show("Lütfen geçerli bir miktar girin.", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
-            if (!double.TryParse(_txtUnitPrice.Text, out double price) || price < 0)
+            if (!NumberHelper.TryParseDecimal(_txtUnitPrice.Text, out decimal price) || price < 0)
             {
                 MessageBox.Show("Lütfen geçerli bir birim fiyat girin.", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
@@ -464,10 +464,10 @@ namespace Barcoded_Warehouse_Stock_Tracking
 
         private void CalculateTotals()
         {
-            double subtotal = _currentQuoteItems.Sum(x => x.LineTotal);
-            double.TryParse(_txtDiscount.Text, out double discount);
+            decimal subtotal = _currentQuoteItems.Sum(x => x.LineTotal);
+            NumberHelper.TryParseDecimal(_txtDiscount.Text, out decimal discount);
 
-            double grandTotal = Math.Max(0, subtotal - discount);
+            decimal grandTotal = Math.Max(0m, subtotal - discount);
 
             _lblSubtotalVal.Text = $"Ara Toplam: {subtotal:N2} ₺";
             _lblGrandTotalVal.Text = $"Genel Toplam: {grandTotal:N2} ₺";
@@ -487,9 +487,9 @@ namespace Barcoded_Warehouse_Stock_Tracking
                 return;
             }
 
-            double subtotal = _currentQuoteItems.Sum(x => x.LineTotal);
-            double.TryParse(_txtDiscount.Text, out double discount);
-            double grandTotal = Math.Max(0, subtotal - discount);
+            decimal subtotal = _currentQuoteItems.Sum(x => x.LineTotal);
+            NumberHelper.TryParseDecimal(_txtDiscount.Text, out decimal discount);
+            decimal grandTotal = Math.Max(0m, subtotal - discount);
 
             var quote = new Quote
             {
@@ -622,3 +622,5 @@ namespace Barcoded_Warehouse_Stock_Tracking
         }
     }
 }
+
+
