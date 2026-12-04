@@ -37,10 +37,12 @@ namespace Barcoded_Warehouse_Stock_Tracking
         private Chart chartTopSellers;
 
         private Guna2Panel _pnlSidebar;
+        private Label _lblCompanyName;
+        private Label _lblCompanySub;
         private readonly List<Guna2Button> _navButtons = new List<Guna2Button>();
         private Guna2Button _navReports;
 
-        // HATAY METAL Özelleştirme Alanları
+        // Poseidon Depo Stok Özelleştirme Alanları
         private Guna2ComboBox cmbCategory;
         private Guna2ComboBox cmbMaterial;
         private Guna2TextBox txtShelfLocation;
@@ -323,7 +325,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
         private void SetupModernShell()
         {
             BackColor = UiTheme.MainBackground;
-            Text = "Poseidon — Depo & Stok";
+            Text = "Poseidon Depo Stok";
 
             try
             {
@@ -368,17 +370,17 @@ namespace Barcoded_Warehouse_Stock_Tracking
             };
 
             // ── Firma Adı ──
-            var lblCompanyName = new Label
+            _lblCompanyName = new Label
             {
                 Text = FeatureManager.CompanyName,
-                Font = new System.Drawing.Font("Segoe UI", 16F, FontStyle.Bold),
+                Font = new System.Drawing.Font("Segoe UI", 13.5F, FontStyle.Bold),
                 ForeColor = Color.White,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Size = new Size(212, 40),
                 Location = new Point(12, 20),
                 BackColor = Color.Transparent
             };
-            var lblCompanySub = new Label
+            _lblCompanySub = new Label
             {
                 Text = FeatureManager.CompanySubTitle,
                 Font = new System.Drawing.Font("Segoe UI", 8.5F, FontStyle.Italic),
@@ -388,8 +390,8 @@ namespace Barcoded_Warehouse_Stock_Tracking
                 Location = new Point(12, 58),
                 BackColor = Color.Transparent
             };
-            _pnlSidebar.Controls.Add(lblCompanyName);
-            _pnlSidebar.Controls.Add(lblCompanySub);
+            _pnlSidebar.Controls.Add(_lblCompanyName);
+            _pnlSidebar.Controls.Add(_lblCompanySub);
 
             int y = 100;
             Guna2Button nav(string caption, Action act, bool transientAction = false)
@@ -888,6 +890,9 @@ namespace Barcoded_Warehouse_Stock_Tracking
 
         private void RefreshAll()
         {
+            if (_lblCompanyName != null) _lblCompanyName.Text = FeatureManager.CompanyName;
+            if (_lblCompanySub != null) _lblCompanySub.Text = FeatureManager.CompanySubTitle;
+
             // EF DbContext cache'ini temizleyip veritabanından en güncel (raw sql ile güncellenmiş) verileri çekmesi için yeniden yükle
             _context?.Dispose();
             _context = new WarehouseContext();
@@ -1190,10 +1195,10 @@ namespace Barcoded_Warehouse_Stock_Tracking
             if (btnCustomers != null) btnCustomers.Visible = false;
             if (btnReports != null) btnReports.Visible = false;
 
-            // ── HATAY METAL Bölüm Başlığı ──
+            // ── Poseidon Depo Stok Bölüm Başlığı ──
             var lblGlassSection = new Label
             {
-                Text = "── HATAY METAL Bilgileri ──",
+                Text = "── Poseidon Depo Stok Bilgileri ──",
                 Font = new System.Drawing.Font("Segoe UI", 8.5F, FontStyle.Bold),
                 ForeColor = UiTheme.Primary,
                 Location = new Point(390, 5),
@@ -1226,7 +1231,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
                 BorderColor = UiTheme.InputBorder,
                 Font = new System.Drawing.Font("Segoe UI", 9.5F)
             };
-            cmbCategory.Items.AddRange(new object[] { "Yemek Takımı", "Bardak/Kadeh", "Tencere/Tava", "Çatal Bıçak", "Dekorasyon/Aksesuar", "Diğer" });
+            cmbCategory.Items.AddRange(new object[] { "İşlemci (CPU)", "Ekran Kartı (GPU)", "Anakart", "RAM (Bellek)", "Depolama (SSD & HDD)", "Kasa & Güç Kaynağı (PSU)", "Soğutma & Fan", "Monitör & Çevre Birimleri" });
             cmbCategory.SelectedIndex = 0;
 
             // ── Malzeme ──
@@ -1249,7 +1254,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
                 BorderColor = UiTheme.InputBorder,
                 Font = new System.Drawing.Font("Segoe UI", 9.5F)
             };
-            cmbMaterial.Items.AddRange(new object[] { "Cam", "Porselen", "Seramik", "Çelik", "Ahşap", "Melamin", "Diğer" });
+            cmbMaterial.Items.AddRange(new object[] { "PCB / Elektronik", "Alüminyum Soğutucu", "Temperli Cam / Çelik", "Bakır / Isı Borulu", "ABS / Polikarbon", "Alüminyum", "Çelik", "Diğer" });
             cmbMaterial.SelectedIndex = 0;
 
             // ── Raf Konumu ──

@@ -2,8 +2,10 @@ using System;
 using System.Configuration;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.Entity;
 using System.Data.SQLite;
 using System.Globalization;
+using System.Linq;
 
 namespace Barcoded_Warehouse_Stock_Tracking
 {
@@ -240,6 +242,515 @@ CREATE TABLE IF NOT EXISTS SaleReturnItems (
                     }
                     catch { /* already exists */ }
                 }
+
+                SeedInitialDataIfEmpty(conn);
+            }
+        }
+
+        private sealed class SeedProductDef
+        {
+            public string Barcode;
+            public string Name;
+            public string Category;
+            public string Unit;
+            public string Material;
+            public string MaterialType;
+            public string QualityStandard;
+            public double Thickness;
+            public double Width;
+            public double Length;
+            public double TheoreticalWeight;
+            public string ShelfLocation;
+            public int BoxQty;
+            public decimal CriticalStock;
+            public decimal CostPrice;
+            public decimal UnitPrice;
+            public decimal VatRate;
+            public decimal OpeningStock;
+        }
+
+        public static void SeedInitialDataIfEmpty(SQLiteConnection conn)
+        {
+            if (conn == null) return;
+            if (conn.State != ConnectionState.Open) conn.Open();
+
+            // WarehouseContext tarafında oluşturulan tabloların varlığından emin ol
+            using (var cmdEnsure = conn.CreateCommand())
+            {
+                cmdEnsure.CommandText = @"
+CREATE TABLE IF NOT EXISTS Categories (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Name TEXT NOT NULL,
+    CreatedAt TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS Logs (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Level TEXT,
+    Action TEXT,
+    Details TEXT,
+    UserId INTEGER,
+    Timestamp TEXT
+);
+CREATE TABLE IF NOT EXISTS Quotes (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    QuoteNo TEXT NOT NULL,
+    CustomerId INTEGER,
+    CustomerName TEXT,
+    CustomerPhone TEXT,
+    CustomerEmail TEXT,
+    Subtotal REAL NOT NULL DEFAULT 0,
+    DiscountTotal REAL NOT NULL DEFAULT 0,
+    GrandTotal REAL NOT NULL DEFAULT 0,
+    Status TEXT NOT NULL DEFAULT 'Beklemede',
+    ValidUntil TEXT,
+    Notes TEXT,
+    CreatedAt TEXT NOT NULL,
+    CreatedByUserId INTEGER
+);
+CREATE TABLE IF NOT EXISTS QuoteItems (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    QuoteId INTEGER NOT NULL,
+    ProductId INTEGER NOT NULL,
+    Barcode TEXT,
+    ProductName TEXT,
+    Unit TEXT NOT NULL DEFAULT 'Adet',
+    Quantity REAL NOT NULL DEFAULT 1,
+    UnitPrice REAL NOT NULL DEFAULT 0,
+    LineTotal REAL NOT NULL DEFAULT 0
+);";
+                cmdEnsure.ExecuteNonQuery();
+            }
+
+            // Varsayılan kategoriler yoksa ekle (veya ürünler boşken eski sektör kategorileri kaldıysa güncelle)
+            using (var cmdProdCnt = conn.CreateCommand())
+            {
+                cmdProdCnt.CommandText = "SELECT COUNT(1) FROM Products;";
+                long pCount = Convert.ToInt64(cmdProdCnt.ExecuteScalar() ?? 0L);
+
+                if (pCount == 0)
+                {
+                    using (var cmdLegacy = conn.CreateCommand())
+                    {
+                        cmdLegacy.CommandText = "SELECT COUNT(1) FROM Categories WHERE Name IN ('Kutu Profil', 'Sanayi & Boru', 'Sac Grubu (DKP/Siyah/Galvaniz)');";
+                        if (Convert.ToInt64(cmdLegacy.ExecuteScalar() ?? 0L) > 0)
+                        {
+                            using (var cmdDelCat = conn.CreateCommand())
+                            {
+                                cmdDelCat.CommandText = "DELETE FROM Categories; DELETE FROM sqlite_sequence WHERE name = 'Categories';";
+                                cmdDelCat.ExecuteNonQuery();
+                            }
+                        }
+                    }
+                }
+            }
+
+            using (var cmdCatCount = conn.CreateCommand())
+            {
+                cmdCatCount.CommandText = "SELECT COUNT(1) FROM Categories;";
+                if (Convert.ToInt64(cmdCatCount.ExecuteScalar() ?? 0L) == 0)
+                {
+                    using (var cmdCatSeed = conn.CreateCommand())
+                    {
+                        cmdCatSeed.CommandText = @"
+INSERT INTO Categories (Name, CreatedAt) VALUES ('İşlemci (CPU)', datetime('now'));
+INSERT INTO Categories (Name, CreatedAt) VALUES ('Ekran Kartı (GPU)', datetime('now'));
+INSERT INTO Categories (Name, CreatedAt) VALUES ('Anakart', datetime('now'));
+INSERT INTO Categories (Name, CreatedAt) VALUES ('RAM (Bellek)', datetime('now'));
+INSERT INTO Categories (Name, CreatedAt) VALUES ('Depolama (SSD & HDD)', datetime('now'));
+INSERT INTO Categories (Name, CreatedAt) VALUES ('Kasa & Güç Kaynağı (PSU)', datetime('now'));
+INSERT INTO Categories (Name, CreatedAt) VALUES ('Soğutma & Fan', datetime('now'));
+INSERT INTO Categories (Name, CreatedAt) VALUES ('Monitör & Çevre Birimleri', datetime('now'));";
+                        cmdCatSeed.ExecuteNonQuery();
+                    }
+                }
+            }
+
+            // Kullanıcı bilerek fabrika sıfırlaması yaptıysa veya ürün zaten varsa tohumlama yapma
+            using (var cmdCheck = conn.CreateCommand())
+            {
+                cmdCheck.CommandText = "SELECT COUNT(1) FROM Products;";
+                if (Convert.ToInt64(cmdCheck.ExecuteScalar() ?? 0L) > 0) return;
+            }
+
+            using (var cmdResetCheck = conn.CreateCommand())
+            {
+                cmdResetCheck.CommandText = "SELECT COUNT(1) FROM Logs WHERE Action = 'FACTORY_RESET';";
+                if (Convert.ToInt64(cmdResetCheck.ExecuteScalar() ?? 0L) > 0) return;
+            }
+
+            var seedProducts = new[]
+            {
+                // 1. İşlemci (CPU)
+                new SeedProductDef { Barcode = "8690002001011", Name = "AMD Ryzen 5 7600X 4.7GHz AM5 İşlemci", Category = "İşlemci (CPU)", Unit = "Adet", Material = "PCB / Elektronik", MaterialType = "İşlemci", QualityStandard = "AM5 / 6 Çekirdek", Thickness = 0, Width = 40, Length = 0.04, TheoreticalWeight = 0.15, ShelfLocation = "A-01", BoxQty = 1, CriticalStock = 5, CostPrice = 6450.00m, UnitPrice = 7890.00m, VatRate = 20, OpeningStock = 25 },
+                new SeedProductDef { Barcode = "8690002001028", Name = "Intel Core i5-14600K 3.5GHz LGA1700 İşlemci", Category = "İşlemci (CPU)", Unit = "Adet", Material = "PCB / Elektronik", MaterialType = "İşlemci", QualityStandard = "LGA1700 / 14 Çekirdek", Thickness = 0, Width = 37.5, Length = 0.045, TheoreticalWeight = 0.18, ShelfLocation = "A-02", BoxQty = 1, CriticalStock = 5, CostPrice = 9200.00m, UnitPrice = 11250.00m, VatRate = 20, OpeningStock = 18 },
+                new SeedProductDef { Barcode = "8690002001035", Name = "AMD Ryzen 7 7800X3D 4.2GHz AM5 İşlemci", Category = "İşlemci (CPU)", Unit = "Adet", Material = "PCB / Elektronik", MaterialType = "İşlemci", QualityStandard = "AM5 / 3D V-Cache", Thickness = 0, Width = 40, Length = 0.04, TheoreticalWeight = 0.16, ShelfLocation = "A-03", BoxQty = 1, CriticalStock = 6, CostPrice = 12900.00m, UnitPrice = 15490.00m, VatRate = 20, OpeningStock = 6 },
+
+                // 2. Ekran Kartı (GPU)
+                new SeedProductDef { Barcode = "8690002002018", Name = "ASUS Dual GeForce RTX 4060 OC 8GB GDDR6", Category = "Ekran Kartı (GPU)", Unit = "Adet", Material = "Alüminyum Soğutucu", MaterialType = "Ekran Kartı", QualityStandard = "PCIe 4.0 / 8GB", Thickness = 49, Width = 227, Length = 0.123, TheoreticalWeight = 0.95, ShelfLocation = "B-01", BoxQty = 1, CriticalStock = 5, CostPrice = 11200.00m, UnitPrice = 13490.00m, VatRate = 20, OpeningStock = 20 },
+                new SeedProductDef { Barcode = "8690002002025", Name = "MSI Gaming X Slim RTX 4070 Super 12GB", Category = "Ekran Kartı (GPU)", Unit = "Adet", Material = "Bakır / Isı Borulu", MaterialType = "Ekran Kartı", QualityStandard = "PCIe 4.0 / 12GB", Thickness = 46, Width = 307, Length = 0.125, TheoreticalWeight = 1.25, ShelfLocation = "B-02", BoxQty = 1, CriticalStock = 5, CostPrice = 24800.00m, UnitPrice = 29490.00m, VatRate = 20, OpeningStock = 5 },
+                new SeedProductDef { Barcode = "8690002002032", Name = "Sapphire Pulse AMD Radeon RX 7800 XT 16GB", Category = "Ekran Kartı (GPU)", Unit = "Adet", Material = "Alüminyum Soğutucu", MaterialType = "Ekran Kartı", QualityStandard = "PCIe 4.0 / 16GB", Thickness = 52, Width = 280, Length = 0.128, TheoreticalWeight = 1.18, ShelfLocation = "B-03", BoxQty = 1, CriticalStock = 4, CostPrice = 18900.00m, UnitPrice = 22750.00m, VatRate = 20, OpeningStock = 12 },
+
+                // 3. Anakart
+                new SeedProductDef { Barcode = "8690002003015", Name = "MSI B650 Gaming Plus WIFI AM5 ATX Anakart", Category = "Anakart", Unit = "Adet", Material = "PCB / Elektronik", MaterialType = "Anakart", QualityStandard = "AM5 / DDR5 / ATX", Thickness = 30, Width = 244, Length = 0.305, TheoreticalWeight = 1.45, ShelfLocation = "C-01", BoxQty = 1, CriticalStock = 5, CostPrice = 6100.00m, UnitPrice = 7450.00m, VatRate = 20, OpeningStock = 22 },
+                new SeedProductDef { Barcode = "8690002003022", Name = "ASUS TUF Gaming B760M-Plus WIFI II Anakart", Category = "Anakart", Unit = "Adet", Material = "PCB / Elektronik", MaterialType = "Anakart", QualityStandard = "LGA1700 / DDR5 / mATX", Thickness = 30, Width = 244, Length = 0.244, TheoreticalWeight = 1.30, ShelfLocation = "C-02", BoxQty = 1, CriticalStock = 5, CostPrice = 5800.00m, UnitPrice = 6990.00m, VatRate = 20, OpeningStock = 16 },
+                new SeedProductDef { Barcode = "8690002003039", Name = "Gigabyte X670E Aorus Master AM5 Anakart", Category = "Anakart", Unit = "Adet", Material = "PCB / Elektronik", MaterialType = "Anakart", QualityStandard = "AM5 / PCIe 5.0 / E-ATX", Thickness = 35, Width = 269, Length = 0.305, TheoreticalWeight = 2.10, ShelfLocation = "C-03", BoxQty = 1, CriticalStock = 3, CostPrice = 16500.00m, UnitPrice = 19890.00m, VatRate = 20, OpeningStock = 8 },
+
+                // 4. RAM (Bellek)
+                new SeedProductDef { Barcode = "8690002004012", Name = "Corsair Vengeance RGB 32GB (2x16) DDR5 6000MHz", Category = "RAM (Bellek)", Unit = "Adet", Material = "Alüminyum Soğutucu", MaterialType = "RAM", QualityStandard = "DDR5 CL30", Thickness = 7, Width = 135, Length = 0.044, TheoreticalWeight = 0.12, ShelfLocation = "D-01", BoxQty = 1, CriticalStock = 8, CostPrice = 3850.00m, UnitPrice = 4690.00m, VatRate = 20, OpeningStock = 38 },
+                new SeedProductDef { Barcode = "8690002004029", Name = "Kingston Fury Beast 16GB (2x8) DDR4 3600MHz", Category = "RAM (Bellek)", Unit = "Adet", Material = "Alüminyum Soğutucu", MaterialType = "RAM", QualityStandard = "DDR4 CL17", Thickness = 7, Width = 133, Length = 0.034, TheoreticalWeight = 0.09, ShelfLocation = "D-02", BoxQty = 1, CriticalStock = 10, CostPrice = 1450.00m, UnitPrice = 1850.00m, VatRate = 20, OpeningStock = 45 },
+                new SeedProductDef { Barcode = "8690002004036", Name = "G.Skill Trident Z5 Neo RGB 64GB (2x32) DDR5", Category = "RAM (Bellek)", Unit = "Adet", Material = "Alüminyum Soğutucu", MaterialType = "RAM", QualityStandard = "DDR5 6000MHz EXPO", Thickness = 7, Width = 135, Length = 0.044, TheoreticalWeight = 0.14, ShelfLocation = "D-03", BoxQty = 1, CriticalStock = 4, CostPrice = 7900.00m, UnitPrice = 9490.00m, VatRate = 20, OpeningStock = 14 },
+
+                // 5. Depolama (SSD & HDD)
+                new SeedProductDef { Barcode = "8690002005019", Name = "Samsung 990 PRO 1TB 7450MB/s NVMe M.2 SSD", Category = "Depolama (SSD & HDD)", Unit = "Adet", Material = "PCB / Elektronik", MaterialType = "NVMe SSD", QualityStandard = "PCIe 4.0 x4", Thickness = 2.3, Width = 22, Length = 0.08, TheoreticalWeight = 0.05, ShelfLocation = "E-01", BoxQty = 1, CriticalStock = 10, CostPrice = 3200.00m, UnitPrice = 3950.00m, VatRate = 20, OpeningStock = 40 },
+                new SeedProductDef { Barcode = "8690002005026", Name = "Kingston KC3000 2TB 7000MB/s NVMe M.2 SSD", Category = "Depolama (SSD & HDD)", Unit = "Adet", Material = "PCB / Elektronik", MaterialType = "NVMe SSD", QualityStandard = "PCIe 4.0 x4", Thickness = 3.5, Width = 22, Length = 0.08, TheoreticalWeight = 0.06, ShelfLocation = "E-02", BoxQty = 1, CriticalStock = 6, CostPrice = 5100.00m, UnitPrice = 6290.00m, VatRate = 20, OpeningStock = 24 },
+                new SeedProductDef { Barcode = "8690002005033", Name = "Seagate Barracuda 2TB 7200RPM 3.5\" SATA HDD", Category = "Depolama (SSD & HDD)", Unit = "Adet", Material = "Alüminyum", MaterialType = "HDD", QualityStandard = "SATA III 256MB", Thickness = 20, Width = 101.6, Length = 0.147, TheoreticalWeight = 0.42, ShelfLocation = "E-03", BoxQty = 1, CriticalStock = 8, CostPrice = 1850.00m, UnitPrice = 2350.00m, VatRate = 20, OpeningStock = 30 },
+
+                // 6. Kasa & Güç Kaynağı (PSU)
+                new SeedProductDef { Barcode = "8690002006016", Name = "Corsair 4000D Airflow Temperli Cam Mid-Tower Kasa", Category = "Kasa & Güç Kaynağı (PSU)", Unit = "Adet", Material = "Temperli Cam / Çelik", MaterialType = "Bilgisayar Kasası", QualityStandard = "ATX / Mid-Tower", Thickness = 230, Width = 453, Length = 0.466, TheoreticalWeight = 7.85, ShelfLocation = "F-01", BoxQty = 1, CriticalStock = 5, CostPrice = 3100.00m, UnitPrice = 3890.00m, VatRate = 20, OpeningStock = 18 },
+                new SeedProductDef { Barcode = "8690002006023", Name = "MSI MAG A750GL PCIE5 750W 80+ Gold Modüler PSU", Category = "Kasa & Güç Kaynağı (PSU)", Unit = "Adet", Material = "Çelik", MaterialType = "Güç Kaynağı", QualityStandard = "ATX 3.0 / 80+ Gold", Thickness = 86, Width = 150, Length = 0.14, TheoreticalWeight = 2.15, ShelfLocation = "F-02", BoxQty = 1, CriticalStock = 6, CostPrice = 3450.00m, UnitPrice = 4290.00m, VatRate = 20, OpeningStock = 22 },
+                new SeedProductDef { Barcode = "8690002006030", Name = "NZXT H9 Flow Çift Bölmeli ATX Oyuncu Kasası", Category = "Kasa & Güç Kaynağı (PSU)", Unit = "Adet", Material = "Temperli Cam / Çelik", MaterialType = "Bilgisayar Kasası", QualityStandard = "ATX / Dual-Chamber", Thickness = 290, Width = 466, Length = 0.495, TheoreticalWeight = 12.10, ShelfLocation = "F-03", BoxQty = 1, CriticalStock = 4, CostPrice = 5400.00m, UnitPrice = 6690.00m, VatRate = 20, OpeningStock = 10 },
+
+                // 7. Soğutma & Fan
+                new SeedProductDef { Barcode = "8690002007013", Name = "Arctic Liquid Freezer III 360 ARGB Sıvı Soğutucu", Category = "Soğutma & Fan", Unit = "Adet", Material = "Bakır / Isı Borulu", MaterialType = "Sıvı Soğutma", QualityStandard = "360mm Radyatör", Thickness = 38, Width = 120, Length = 0.398, TheoreticalWeight = 1.85, ShelfLocation = "G-01", BoxQty = 1, CriticalStock = 6, CostPrice = 3900.00m, UnitPrice = 4850.00m, VatRate = 20, OpeningStock = 6 },
+                new SeedProductDef { Barcode = "8690002007020", Name = "Thermalright Peerless Assassin 120 SE Hava Soğutucu", Category = "Soğutma & Fan", Unit = "Adet", Material = "Bakır / Isı Borulu", MaterialType = "Hava Soğutucu", QualityStandard = "Çift Kule / 6 Isı Borusu", Thickness = 110, Width = 125, Length = 0.155, TheoreticalWeight = 0.98, ShelfLocation = "G-02", BoxQty = 1, CriticalStock = 8, CostPrice = 1250.00m, UnitPrice = 1650.00m, VatRate = 20, OpeningStock = 28 },
+                new SeedProductDef { Barcode = "8690002007037", Name = "Lian Li UNI FAN SL-INF 120 ARGB 3'lü Fan Seti", Category = "Soğutma & Fan", Unit = "Kutu", Material = "ABS / Polikarbon", MaterialType = "Kasa Fanı", QualityStandard = "120mm PWM / Kontrolcülü", Thickness = 25, Width = 120, Length = 0.12, TheoreticalWeight = 0.65, ShelfLocation = "G-03", BoxQty = 3, CriticalStock = 6, CostPrice = 2750.00m, UnitPrice = 3450.00m, VatRate = 20, OpeningStock = 16 },
+
+                // 8. Monitör & Çevre Birimleri
+                new SeedProductDef { Barcode = "8690002008010", Name = "ASUS TUF Gaming VG27AQ 27\" 2K 165Hz IPS Monitör", Category = "Monitör & Çevre Birimleri", Unit = "Adet", Material = "ABS / Polikarbon", MaterialType = "Monitör", QualityStandard = "2560x1440 / 1ms IPS", Thickness = 52, Width = 620, Length = 0.363, TheoreticalWeight = 5.80, ShelfLocation = "H-01", BoxQty = 1, CriticalStock = 5, CostPrice = 7800.00m, UnitPrice = 9690.00m, VatRate = 20, OpeningStock = 19 },
+                new SeedProductDef { Barcode = "8690002008027", Name = "Logitech G Pro X Superlight 2 Kablosuz Mouse", Category = "Monitör & Çevre Birimleri", Unit = "Adet", Material = "ABS / Polikarbon", MaterialType = "Mouse", QualityStandard = "HERO 2 32K / 60g", Thickness = 40, Width = 63.5, Length = 0.125, TheoreticalWeight = 0.06, ShelfLocation = "H-02", BoxQty = 1, CriticalStock = 8, CostPrice = 4100.00m, UnitPrice = 5190.00m, VatRate = 20, OpeningStock = 32 },
+                new SeedProductDef { Barcode = "8690002008034", Name = "SteelSeries Apex Pro TKL Mekanik Oyuncu Klavyesi", Category = "Monitör & Çevre Birimleri", Unit = "Adet", Material = "Alüminyum", MaterialType = "Klavye", QualityStandard = "OmniPoint 2.0 / TKL", Thickness = 42, Width = 355, Length = 0.128, TheoreticalWeight = 0.96, ShelfLocation = "H-03", BoxQty = 1, CriticalStock = 5, CostPrice = 5600.00m, UnitPrice = 6990.00m, VatRate = 20, OpeningStock = 20 }
+            };
+
+            using (var tx = conn.BeginTransaction())
+            {
+                try
+                {
+                    var now = DateTime.Now;
+                    string openDt = now.AddDays(-5).ToString("s", CultureInfo.InvariantCulture);
+
+                    var productIds = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                    var productByBarcode = new Dictionary<string, SeedProductDef>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (var sp in seedProducts)
+                    {
+                        productByBarcode[sp.Barcode] = sp;
+                        long pid;
+                        using (var cmdProd = conn.CreateCommand())
+                        {
+                            cmdProd.Transaction = tx;
+                            cmdProd.CommandText = @"
+INSERT INTO Products(
+    Barcode, Name, UnitPrice, CostPrice, VatRate, StockQty, IsActive,
+    Category, Unit, MaterialType, QualityStandard,
+    Thickness, Width, Length, TheoreticalWeight,
+    ShelfLocation, CriticalStock, Material, BoxQty
+) VALUES(
+    @b, @n, @up, @cp, @vat, @sq, 1,
+    @cat, @unit, @mt, @qs,
+    @th, @w, @l, @tw,
+    @shelf, @crit, @mat, @box
+);
+SELECT last_insert_rowid();";
+                            cmdProd.Parameters.AddWithValue("@b", sp.Barcode);
+                            cmdProd.Parameters.AddWithValue("@n", sp.Name);
+                            cmdProd.Parameters.AddWithValue("@up", sp.UnitPrice);
+                            cmdProd.Parameters.AddWithValue("@cp", sp.CostPrice);
+                            cmdProd.Parameters.AddWithValue("@vat", sp.VatRate);
+                            cmdProd.Parameters.AddWithValue("@sq", sp.OpeningStock);
+                            cmdProd.Parameters.AddWithValue("@cat", sp.Category);
+                            cmdProd.Parameters.AddWithValue("@unit", sp.Unit);
+                            cmdProd.Parameters.AddWithValue("@mt", sp.MaterialType);
+                            cmdProd.Parameters.AddWithValue("@qs", sp.QualityStandard);
+                            cmdProd.Parameters.AddWithValue("@th", sp.Thickness);
+                            cmdProd.Parameters.AddWithValue("@w", sp.Width);
+                            cmdProd.Parameters.AddWithValue("@l", sp.Length);
+                            cmdProd.Parameters.AddWithValue("@tw", sp.TheoreticalWeight);
+                            cmdProd.Parameters.AddWithValue("@shelf", sp.ShelfLocation);
+                            cmdProd.Parameters.AddWithValue("@crit", sp.CriticalStock);
+                            cmdProd.Parameters.AddWithValue("@mat", sp.Material);
+                            cmdProd.Parameters.AddWithValue("@box", sp.BoxQty);
+                            pid = (long)(cmdProd.ExecuteScalar() ?? 0L);
+                        }
+                        productIds[sp.Barcode] = pid;
+
+                        using (var cmdOpenMv = conn.CreateCommand())
+                        {
+                            cmdOpenMv.Transaction = tx;
+                            cmdOpenMv.CommandText = @"
+INSERT INTO StockMovements(ProductId, BarcodeSnapshot, Quantity, Type, Reason, RefType, RefId, CreatedAt, CreatedByUserId)
+VALUES(@pid, @b, @q, 'Giriş', 'Açılış Stoğu', 'Manual', NULL, @dt, NULL);";
+                            cmdOpenMv.Parameters.AddWithValue("@pid", pid);
+                            cmdOpenMv.Parameters.AddWithValue("@b", sp.Barcode);
+                            cmdOpenMv.Parameters.AddWithValue("@q", sp.OpeningStock);
+                            cmdOpenMv.Parameters.AddWithValue("@dt", openDt);
+                            cmdOpenMv.ExecuteNonQuery();
+                        }
+                    }
+
+                    // Örnek Müşteriler (sadece Customers boşsa)
+                    var customerIds = new List<long>();
+                    long existingCustCount = 0;
+                    using (var cmdCustCnt = conn.CreateCommand())
+                    {
+                        cmdCustCnt.Transaction = tx;
+                        cmdCustCnt.CommandText = "SELECT COUNT(1) FROM Customers;";
+                        existingCustCount = Convert.ToInt64(cmdCustCnt.ExecuteScalar() ?? 0L);
+                    }
+
+                    if (existingCustCount == 0)
+                    {
+                        var customers = new[]
+                        {
+                            ("Nova Teknoloji Sistemleri Ltd. Şti.", "0532 410 22 10", "satis@novateknoloji.com.tr"),
+                            ("Vega Gaming Cafe & Esports", "0542 318 45 60", "yonetim@vegagaming.com"),
+                            ("Poyraz Kurumsal Bilişim A.Ş.", "0533 789 14 25", "tedarik@poyrazbilisim.com.tr"),
+                            ("Atlas Teknik Servis & Donanım", "0505 612 88 90", "servis@atlasteknik.com")
+                        };
+
+                        foreach (var c in customers)
+                        {
+                            using (var cmdC = conn.CreateCommand())
+                            {
+                                cmdC.Transaction = tx;
+                                cmdC.CommandText = @"
+INSERT INTO Customers(Name, Phone, Email, Balance, IsActive, CreatedAt)
+VALUES(@n, @p, @e, 0, 1, @dt);
+SELECT last_insert_rowid();";
+                                cmdC.Parameters.AddWithValue("@n", c.Item1);
+                                cmdC.Parameters.AddWithValue("@p", c.Item2);
+                                cmdC.Parameters.AddWithValue("@e", c.Item3);
+                                cmdC.Parameters.AddWithValue("@dt", openDt);
+                                customerIds.Add((long)(cmdC.ExecuteScalar() ?? 0L));
+                            }
+                        }
+                    }
+
+                    // Örnek Satışlar (Dashboard, Analiz, Raporlar ve Cari için)
+                    void InsertSeedSale(string saleNo, long? custId, DateTime dt, decimal discount, string payMethod, decimal paidAmount, params (string Barcode, decimal Qty)[] lines)
+                    {
+                        decimal sub = 0m;
+                        foreach (var l in lines)
+                        {
+                            sub += productByBarcode[l.Barcode].UnitPrice * l.Qty;
+                        }
+                        decimal grand = sub - discount;
+                        string dtStr = dt.ToString("s", CultureInfo.InvariantCulture);
+
+                        long saleId;
+                        using (var cmdSale = conn.CreateCommand())
+                        {
+                            cmdSale.Transaction = tx;
+                            cmdSale.CommandText = @"
+INSERT INTO Sales(SaleNo, CustomerId, Subtotal, DiscountTotal, GrandTotal, Status, CreatedAt, CreatedByUserId)
+VALUES(@no, @cid, @sub, @disc, @grand, 'Completed', @dt, NULL);
+SELECT last_insert_rowid();";
+                            cmdSale.Parameters.AddWithValue("@no", saleNo);
+                            cmdSale.Parameters.AddWithValue("@cid", custId.HasValue ? (object)custId.Value : DBNull.Value);
+                            cmdSale.Parameters.AddWithValue("@sub", sub);
+                            cmdSale.Parameters.AddWithValue("@disc", discount);
+                            cmdSale.Parameters.AddWithValue("@grand", grand);
+                            cmdSale.Parameters.AddWithValue("@dt", dtStr);
+                            saleId = (long)(cmdSale.ExecuteScalar() ?? 0L);
+                        }
+
+                        foreach (var l in lines)
+                        {
+                            var sp = productByBarcode[l.Barcode];
+                            long pid = productIds[l.Barcode];
+
+                            using (var cmdItem = conn.CreateCommand())
+                            {
+                                cmdItem.Transaction = tx;
+                                cmdItem.CommandText = @"
+INSERT INTO SaleItems(SaleId, ProductId, BarcodeSnapshot, NameSnapshot, UnitSnapshot, UnitPrice, Quantity, LineTotal)
+VALUES(@sid, @pid, @b, @n, @u, @p, @q, @lt);";
+                                cmdItem.Parameters.AddWithValue("@sid", saleId);
+                                cmdItem.Parameters.AddWithValue("@pid", pid);
+                                cmdItem.Parameters.AddWithValue("@b", sp.Barcode);
+                                cmdItem.Parameters.AddWithValue("@n", sp.Name);
+                                cmdItem.Parameters.AddWithValue("@u", sp.Unit);
+                                cmdItem.Parameters.AddWithValue("@p", sp.UnitPrice);
+                                cmdItem.Parameters.AddWithValue("@q", l.Qty);
+                                cmdItem.Parameters.AddWithValue("@lt", sp.UnitPrice * l.Qty);
+                                cmdItem.ExecuteNonQuery();
+                            }
+
+                            using (var cmdUpd = conn.CreateCommand())
+                            {
+                                cmdUpd.Transaction = tx;
+                                cmdUpd.CommandText = "UPDATE Products SET StockQty = StockQty - @q WHERE Id = @pid;";
+                                cmdUpd.Parameters.AddWithValue("@q", l.Qty);
+                                cmdUpd.Parameters.AddWithValue("@pid", pid);
+                                cmdUpd.ExecuteNonQuery();
+                            }
+
+                            using (var cmdMv = conn.CreateCommand())
+                            {
+                                cmdMv.Transaction = tx;
+                                cmdMv.CommandText = @"
+INSERT INTO StockMovements(ProductId, BarcodeSnapshot, Quantity, Type, Reason, RefType, RefId, CreatedAt, CreatedByUserId)
+VALUES(@pid, @b, @q, 'Çıkış', 'Sale', 'Sale', @rid, @dt, NULL);";
+                                cmdMv.Parameters.AddWithValue("@pid", pid);
+                                cmdMv.Parameters.AddWithValue("@b", sp.Barcode);
+                                cmdMv.Parameters.AddWithValue("@q", -l.Qty);
+                                cmdMv.Parameters.AddWithValue("@rid", saleId);
+                                cmdMv.Parameters.AddWithValue("@dt", dtStr);
+                                cmdMv.ExecuteNonQuery();
+                            }
+                        }
+
+                        if (paidAmount > 0)
+                        {
+                            using (var cmdPay = conn.CreateCommand())
+                            {
+                                cmdPay.Transaction = tx;
+                                cmdPay.CommandText = "INSERT INTO Payments(SaleId, Method, Amount, CreatedAt) VALUES(@sid, @m, @a, @dt);";
+                                cmdPay.Parameters.AddWithValue("@sid", saleId);
+                                cmdPay.Parameters.AddWithValue("@m", payMethod);
+                                cmdPay.Parameters.AddWithValue("@a", paidAmount);
+                                cmdPay.Parameters.AddWithValue("@dt", dtStr);
+                                cmdPay.ExecuteNonQuery();
+                            }
+                        }
+
+                        if (custId.HasValue && grand - paidAmount > 0.01m)
+                        {
+                            decimal due = grand - paidAmount;
+                            using (var cmdTx = conn.CreateCommand())
+                            {
+                                cmdTx.Transaction = tx;
+                                cmdTx.CommandText = "INSERT INTO CustomerTransactions(CustomerId, RefType, RefId, Amount, CreatedAt) VALUES(@c, 'Sale', @r, @a, @dt);";
+                                cmdTx.Parameters.AddWithValue("@c", custId.Value);
+                                cmdTx.Parameters.AddWithValue("@r", saleId);
+                                cmdTx.Parameters.AddWithValue("@a", due);
+                                cmdTx.Parameters.AddWithValue("@dt", dtStr);
+                                cmdTx.ExecuteNonQuery();
+                            }
+                            using (var cmdBal = conn.CreateCommand())
+                            {
+                                cmdBal.Transaction = tx;
+                                cmdBal.CommandText = "UPDATE Customers SET Balance = Balance + @a WHERE Id = @c;";
+                                cmdBal.Parameters.AddWithValue("@a", due);
+                                cmdBal.Parameters.AddWithValue("@c", custId.Value);
+                                cmdBal.ExecuteNonQuery();
+                            }
+                        }
+                    }
+
+                    long? c1 = customerIds.Count > 0 ? (long?)customerIds[0] : null;
+                    long? c2 = customerIds.Count > 1 ? (long?)customerIds[1] : null;
+                    long? c3 = customerIds.Count > 2 ? (long?)customerIds[2] : null;
+                    long? c4 = customerIds.Count > 3 ? (long?)customerIds[3] : null;
+
+                    InsertSeedSale("PSD-2026-0001", c1, now.AddDays(-3), 1780.00m, "Card", 65000.00m,
+                        ("8690002001011", 3m), ("8690002003015", 3m), ("8690002008010", 4m));
+
+                    InsertSeedSale("PSD-2026-0002", c2, now.AddDays(-2), 0m, "Cash", 35000.00m,
+                        ("8690002001028", 2m), ("8690002004012", 4m), ("8690002006016", 2m));
+
+                    InsertSeedSale("PSD-2026-0003", c3, now.AddDays(-1), 1050.00m, "Card", 85000.00m,
+                        ("8690002002018", 3m), ("8690002005026", 2m), ("8690002005033", 3m), ("8690002008027", 5m));
+
+                    InsertSeedSale("PSD-2026-0004", c4, now.AddHours(-2), 0m, "Cash", 80140.00m,
+                        ("8690002001035", 2m), ("8690002005019", 4m), ("8690002008010", 2m), ("8690002008034", 2m));
+
+                    InsertSeedSale("PSD-2026-0005", null, now.AddMinutes(-30), 0m, "Card", 87420.00m,
+                        ("8690002002025", 2m), ("8690002003022", 1m), ("8690002007013", 3m), ("8690002007037", 2m));
+
+                    // Örnek Fiyat Teklifleri
+                    long quoteCnt = 0;
+                    using (var cmdQCnt = conn.CreateCommand())
+                    {
+                        cmdQCnt.Transaction = tx;
+                        cmdQCnt.CommandText = "SELECT COUNT(1) FROM Quotes;";
+                        quoteCnt = Convert.ToInt64(cmdQCnt.ExecuteScalar() ?? 0L);
+                    }
+
+                    if (quoteCnt == 0)
+                    {
+                        void InsertSeedQuote(string qNo, long? custId, string cName, string cPhone, string cEmail, string status, string notes, decimal disc, DateTime dt, DateTime validUntil, params (string Barcode, decimal Qty)[] lines)
+                        {
+                            decimal sub = 0m;
+                            foreach (var l in lines)
+                            {
+                                sub += productByBarcode[l.Barcode].UnitPrice * l.Qty;
+                            }
+                            decimal grand = sub - disc;
+
+                            long qid;
+                            using (var cmdQ = conn.CreateCommand())
+                            {
+                                cmdQ.Transaction = tx;
+                                cmdQ.CommandText = @"
+INSERT INTO Quotes(QuoteNo, CustomerId, CustomerName, CustomerPhone, CustomerEmail, Subtotal, DiscountTotal, GrandTotal, Status, ValidUntil, Notes, CreatedAt, CreatedByUserId)
+VALUES(@no, @cid, @cn, @cp, @ce, @sub, @disc, @grand, @st, @vu, @notes, @dt, NULL);
+SELECT last_insert_rowid();";
+                                cmdQ.Parameters.AddWithValue("@no", qNo);
+                                cmdQ.Parameters.AddWithValue("@cid", custId.HasValue ? (object)custId.Value : DBNull.Value);
+                                cmdQ.Parameters.AddWithValue("@cn", cName);
+                                cmdQ.Parameters.AddWithValue("@cp", cPhone);
+                                cmdQ.Parameters.AddWithValue("@ce", cEmail);
+                                cmdQ.Parameters.AddWithValue("@sub", sub);
+                                cmdQ.Parameters.AddWithValue("@disc", disc);
+                                cmdQ.Parameters.AddWithValue("@grand", grand);
+                                cmdQ.Parameters.AddWithValue("@st", status);
+                                cmdQ.Parameters.AddWithValue("@vu", validUntil.ToString("s", CultureInfo.InvariantCulture));
+                                cmdQ.Parameters.AddWithValue("@notes", notes);
+                                cmdQ.Parameters.AddWithValue("@dt", dt.ToString("s", CultureInfo.InvariantCulture));
+                                qid = (long)(cmdQ.ExecuteScalar() ?? 0L);
+                            }
+
+                            foreach (var l in lines)
+                            {
+                                var sp = productByBarcode[l.Barcode];
+                                long pid = productIds[l.Barcode];
+                                using (var cmdQI = conn.CreateCommand())
+                                {
+                                    cmdQI.Transaction = tx;
+                                    cmdQI.CommandText = @"
+INSERT INTO QuoteItems(QuoteId, ProductId, Barcode, ProductName, Unit, Quantity, UnitPrice, LineTotal)
+VALUES(@qid, @pid, @b, @pn, @u, @qty, @up, @lt);";
+                                    cmdQI.Parameters.AddWithValue("@qid", qid);
+                                    cmdQI.Parameters.AddWithValue("@pid", pid);
+                                    cmdQI.Parameters.AddWithValue("@b", sp.Barcode);
+                                    cmdQI.Parameters.AddWithValue("@pn", sp.Name);
+                                    cmdQI.Parameters.AddWithValue("@u", sp.Unit);
+                                    cmdQI.Parameters.AddWithValue("@qty", l.Qty);
+                                    cmdQI.Parameters.AddWithValue("@up", sp.UnitPrice);
+                                    cmdQI.Parameters.AddWithValue("@lt", sp.UnitPrice * l.Qty);
+                                    cmdQI.ExecuteNonQuery();
+                                }
+                            }
+                        }
+
+                        InsertSeedQuote("TKL-2026-0001", c1, "Nova Teknoloji Sistemleri Ltd. Şti.", "0532 410 22 10", "satis@novateknoloji.com.tr",
+                            "Beklemede", "Tüm parçalar 2 yıl resmi distribütör garantilidir. Montaj dahil değildir.", 1700.00m,
+                            now.AddDays(-1), now.AddDays(14),
+                            ("8690002001011", 5m), ("8690002003015", 5m));
+
+                        InsertSeedQuote("TKL-2026-0002", c3, "Poyraz Kurumsal Bilişim A.Ş.", "0533 789 14 25", "tedarik@poyrazbilisim.com.tr",
+                            "Kabul Edildi", "Kurumsal teslimat için stok rezervasyonu yapılmıştır.", 0m,
+                            now.AddHours(-4), now.AddDays(11),
+                            ("8690002002032", 2m), ("8690002006023", 4m));
+                    }
+
+                    using (var cmdLog = conn.CreateCommand())
+                    {
+                        cmdLog.Transaction = tx;
+                        cmdLog.CommandText = @"
+INSERT INTO Logs(Level, Action, Details, UserId, Timestamp)
+VALUES('INFO', 'INITIAL_SEED', 'Poseidon Depo Stok başlangıç ürün, müşteri, satış ve teklif verileri yüklendi.', NULL, @ts);";
+                        cmdLog.Parameters.AddWithValue("@ts", now.ToString("s", CultureInfo.InvariantCulture));
+                        cmdLog.ExecuteNonQuery();
+                    }
+
+                    tx.Commit();
+                }
+                catch
+                {
+                    tx.Rollback();
+                    throw;
+                }
             }
         }
 
@@ -473,6 +984,44 @@ CREATE TABLE IF NOT EXISTS SaleReturnItems (
             }
         }
 
+        public static bool VerifyUserPassword(long userId, string password)
+        {
+            if (string.IsNullOrWhiteSpace(password)) return false;
+
+            using (var conn = GetConnection())
+            {
+                conn.Open();
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "SELECT PasswordHash FROM Users WHERE Id = @id AND IsActive = 1";
+                    cmd.Parameters.AddWithValue("@id", userId);
+                    var o = cmd.ExecuteScalar();
+                    if (o == null || o == DBNull.Value) return false;
+                    return Security.VerifyPassword(password, o.ToString());
+                }
+            }
+        }
+
+        public static bool VerifyCurrentPassword(long? userId, string username, string password)
+        {
+            if (string.IsNullOrWhiteSpace(password)) return false;
+
+            if (userId.HasValue)
+            {
+                if (VerifyUserPassword(userId.Value, password))
+                    return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                var auth = AuthenticateUser(username, password);
+                if (auth.HasValue)
+                    return true;
+            }
+
+            return false;
+        }
+
         // Sessiz rehash: giriş başarılıysa ve hash eski iterasyonla üretildiyse güncelleştir.
         // Şifre loglanmaz; hata giriş akışını kesmez.
         public static void RehashPassword(long userId, string password)
@@ -627,15 +1176,25 @@ CREATE TABLE IF NOT EXISTS SaleReturnItems (
                     {
                         cmd.Transaction = tx;
                         cmd.CommandText = @"
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Kutu Profil', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Sanayi & Boru', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Sac Grubu (DKP/Siyah/Galvaniz)', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Dolu Demir & Lama', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Köşebent & NPU/NPI', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Paslanmaz Çelik', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Alüminyum', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Hırdavat & Bağlantı', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('İşlemci (CPU)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Ekran Kartı (GPU)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Anakart', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('RAM (Bellek)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Depolama (SSD & HDD)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Kasa & Güç Kaynağı (PSU)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Soğutma & Fan', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Monitör & Çevre Birimleri', datetime('now'));
                         ";
+                        try { cmd.ExecuteNonQuery(); } catch { }
+                    }
+
+                    // Fabrika sıfırlaması yapıldığını kaydet (başlangıç verisinin tekrar otomatik yüklenmesini engeller)
+                    using (var cmd = conn.CreateCommand())
+                    {
+                        cmd.Transaction = tx;
+                        cmd.CommandText = "INSERT INTO Logs (Level, Action, Details, UserId, Timestamp) VALUES ('INFO', 'FACTORY_RESET', 'Tüm operasyonel veriler kullanıcı tarafından sıfırlandı.', @uid, @ts);";
+                        cmd.Parameters.AddWithValue("@uid", Session.UserId.HasValue ? (object)Session.UserId.Value : DBNull.Value);
+                        cmd.Parameters.AddWithValue("@ts", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
                         try { cmd.ExecuteNonQuery(); } catch { }
                     }
 
@@ -695,10 +1254,11 @@ CREATE TABLE IF NOT EXISTS SaleReturnItems (
             }
         }
 
-        private static (long Id, string Barcode, string Name, decimal UnitPrice) GetProductByBarcode(SQLiteConnection conn, string barcode)
+        private static (long Id, string Barcode, string Name, decimal UnitPrice) GetProductByBarcode(SQLiteConnection conn, string barcode, SQLiteTransaction tx = null)
         {
             using (var cmd = conn.CreateCommand())
             {
+                if (tx != null) cmd.Transaction = tx;
                 cmd.CommandText = "SELECT Id, Barcode, Name, UnitPrice FROM Products WHERE Barcode = @b AND IsActive = 1";
                 cmd.Parameters.AddWithValue("@b", barcode);
                 using (var r = cmd.ExecuteReader())
@@ -733,39 +1293,72 @@ ORDER BY datetime(CreatedAt) DESC;";
 
         public static void InsertMovement(string barcode, decimal quantity, string type, DateTime date)
         {
+            if (quantity <= 0)
+            {
+                throw new ArgumentException("Miktar 0'dan büyük olmalıdır.", nameof(quantity));
+            }
+
             using (var conn = GetConnection())
             {
                 conn.Open();
                 using (var tx = conn.BeginTransaction())
                 {
-                    var product = GetProductByBarcode(conn, barcode);
-
-                    decimal signedQty = string.Equals(type, "Çıkış", StringComparison.OrdinalIgnoreCase) ? -quantity : quantity;
-
-                    using (var cmd = conn.CreateCommand())
+                    try
                     {
-                        cmd.Transaction = tx;
-                        cmd.CommandText = @"
+                        var product = GetProductByBarcode(conn, barcode, tx);
+
+                        bool isExit = string.Equals(type, "Çıkış", StringComparison.OrdinalIgnoreCase);
+
+                        if (isExit)
+                        {
+                            decimal currentStock;
+                            using (var cmdStock = conn.CreateCommand())
+                            {
+                                cmdStock.Transaction = tx;
+                                cmdStock.CommandText = "SELECT StockQty FROM Products WHERE Id = @pid";
+                                cmdStock.Parameters.AddWithValue("@pid", product.Id);
+                                currentStock = Convert.ToDecimal(cmdStock.ExecuteScalar() ?? 0);
+                            }
+
+                            if (currentStock < quantity)
+                            {
+                                throw new InvalidOperationException($"Yetersiz stok: {product.Name} (Mevcut: {currentStock:N2}, Çıkış: {quantity:N2})");
+                            }
+                        }
+
+                        decimal signedQty = isExit ? -quantity : quantity;
+
+                        using (var cmd = conn.CreateCommand())
+                        {
+                            cmd.Transaction = tx;
+                            cmd.CommandText = @"
 INSERT INTO StockMovements(ProductId, BarcodeSnapshot, Quantity, Type, Reason, RefType, RefId, CreatedAt, CreatedByUserId)
 VALUES(@pid, @b, @q, @t, NULL, 'Manual', NULL, @dt, NULL);";
-                        cmd.Parameters.AddWithValue("@pid", product.Id);
-                        cmd.Parameters.AddWithValue("@b", product.Barcode);
-                        cmd.Parameters.AddWithValue("@q", signedQty);
-                        cmd.Parameters.AddWithValue("@t", type);
-                        cmd.Parameters.AddWithValue("@dt", date.ToString("s", CultureInfo.InvariantCulture));
-                        cmd.ExecuteNonQuery();
-                    }
+                            cmd.Parameters.AddWithValue("@pid", product.Id);
+                            cmd.Parameters.AddWithValue("@b", product.Barcode);
+                            cmd.Parameters.AddWithValue("@q", signedQty);
+                            cmd.Parameters.AddWithValue("@t", type);
+                            cmd.Parameters.AddWithValue("@dt", date.ToString("s", CultureInfo.InvariantCulture));
+                            cmd.ExecuteNonQuery();
+                        }
 
-                    using (var cmd2 = conn.CreateCommand())
+                        using (var cmd2 = conn.CreateCommand())
+                        {
+                            cmd2.Transaction = tx;
+                            cmd2.CommandText = "UPDATE Products SET StockQty = StockQty + @dq WHERE Id = @pid";
+                            cmd2.Parameters.AddWithValue("@dq", signedQty);
+                            cmd2.Parameters.AddWithValue("@pid", product.Id);
+                            cmd2.ExecuteNonQuery();
+                        }
+
+                        tx.Commit();
+                        NotifyDataChanged();
+                    }
+                    catch
                     {
-                        cmd2.Transaction = tx;
-                        cmd2.CommandText = "UPDATE Products SET StockQty = StockQty + @dq WHERE Id = @pid";
-                        cmd2.Parameters.AddWithValue("@dq", signedQty);
-                        cmd2.Parameters.AddWithValue("@pid", product.Id);
-                        cmd2.ExecuteNonQuery();
+                        tx.Rollback();
+                        throw;
                     }
-
-                    tx.Commit();
                 }
             }
         }
@@ -858,110 +1451,119 @@ VALUES(@pid, @b, @q, @t, NULL, 'Manual', NULL, @dt, NULL);";
                 conn.Open();
                 using (var tx = conn.BeginTransaction())
                 {
-                    long saleId;
-                    using (var cmd = conn.CreateCommand())
+                    try
                     {
-                        cmd.Transaction = tx;
-                        cmd.CommandText = @"
+                        long saleId;
+                        using (var cmd = conn.CreateCommand())
+                        {
+                            cmd.Transaction = tx;
+                            cmd.CommandText = @"
 INSERT INTO Sales(SaleNo, CustomerId, Subtotal, DiscountTotal, GrandTotal, Status, CreatedAt, CreatedByUserId)
 VALUES(@no, @cid, @sub, @disc, @grand, 'Completed', @dt, @uid);
 SELECT last_insert_rowid();";
-                        cmd.Parameters.AddWithValue("@no", saleNo);
-                        cmd.Parameters.AddWithValue("@cid", customerId.HasValue ? (object)customerId.Value : DBNull.Value);
-                        cmd.Parameters.AddWithValue("@sub", subtotal);
-                        cmd.Parameters.AddWithValue("@disc", discountTotal);
-                        cmd.Parameters.AddWithValue("@grand", grandTotal);
-                        cmd.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
-                        cmd.Parameters.AddWithValue("@uid", createdByUserId);
-                        saleId = (long)(cmd.ExecuteScalar() ?? 0L);
-                    }
-
-                    foreach (var it in items)
-                    {
-                        // stock check
-                        decimal currentStock;
-                        using (var cmdStock = conn.CreateCommand())
-                        {
-                            cmdStock.Transaction = tx;
-                            cmdStock.CommandText = "SELECT StockQty FROM Products WHERE Id = @pid";
-                            cmdStock.Parameters.AddWithValue("@pid", it.ProductId);
-                            currentStock = Convert.ToDecimal(cmdStock.ExecuteScalar() ?? 0);
+                            cmd.Parameters.AddWithValue("@no", saleNo);
+                            cmd.Parameters.AddWithValue("@cid", customerId.HasValue ? (object)customerId.Value : DBNull.Value);
+                            cmd.Parameters.AddWithValue("@sub", subtotal);
+                            cmd.Parameters.AddWithValue("@disc", discountTotal);
+                            cmd.Parameters.AddWithValue("@grand", grandTotal);
+                            cmd.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+                            cmd.Parameters.AddWithValue("@uid", createdByUserId);
+                            saleId = (long)(cmd.ExecuteScalar() ?? 0L);
                         }
 
-                        if (currentStock < it.Quantity)
+                        foreach (var it in items)
                         {
-                            throw new InvalidOperationException($"Yetersiz stok: {it.BarcodeSnapshot} (Mevcut: {currentStock:N2})");
-                        }
+                            // stock check
+                            decimal currentStock;
+                            using (var cmdStock = conn.CreateCommand())
+                            {
+                                cmdStock.Transaction = tx;
+                                cmdStock.CommandText = "SELECT StockQty FROM Products WHERE Id = @pid";
+                                cmdStock.Parameters.AddWithValue("@pid", it.ProductId);
+                                currentStock = Convert.ToDecimal(cmdStock.ExecuteScalar() ?? 0);
+                            }
 
-                        using (var cmdItem = conn.CreateCommand())
-                        {
-                            cmdItem.Transaction = tx;
-                            cmdItem.CommandText = @"
+                            if (currentStock < it.Quantity)
+                            {
+                                throw new InvalidOperationException($"Yetersiz stok: {it.BarcodeSnapshot} (Mevcut: {currentStock:N2})");
+                            }
+
+                            using (var cmdItem = conn.CreateCommand())
+                            {
+                                cmdItem.Transaction = tx;
+                                cmdItem.CommandText = @"
 INSERT INTO SaleItems(SaleId, ProductId, BarcodeSnapshot, NameSnapshot, UnitSnapshot, UnitPrice, Quantity, LineTotal)
 VALUES(@sid, @pid, @b, @n, @u, @p, @q, @lt);";
-                            cmdItem.Parameters.AddWithValue("@sid", saleId);
-                            cmdItem.Parameters.AddWithValue("@pid", it.ProductId);
-                            cmdItem.Parameters.AddWithValue("@b", it.BarcodeSnapshot);
-                            cmdItem.Parameters.AddWithValue("@n", it.NameSnapshot);
-                            cmdItem.Parameters.AddWithValue("@u", string.IsNullOrEmpty(it.UnitSnapshot) ? "Adet" : it.UnitSnapshot);
-                            cmdItem.Parameters.AddWithValue("@p", it.UnitPrice);
-                            cmdItem.Parameters.AddWithValue("@q", it.Quantity);
-                            cmdItem.Parameters.AddWithValue("@lt", it.UnitPrice * it.Quantity);
-                            cmdItem.ExecuteNonQuery();
-                        }
+                                cmdItem.Parameters.AddWithValue("@sid", saleId);
+                                cmdItem.Parameters.AddWithValue("@pid", it.ProductId);
+                                cmdItem.Parameters.AddWithValue("@b", it.BarcodeSnapshot);
+                                cmdItem.Parameters.AddWithValue("@n", it.NameSnapshot);
+                                cmdItem.Parameters.AddWithValue("@u", string.IsNullOrEmpty(it.UnitSnapshot) ? "Adet" : it.UnitSnapshot);
+                                cmdItem.Parameters.AddWithValue("@p", it.UnitPrice);
+                                cmdItem.Parameters.AddWithValue("@q", it.Quantity);
+                                cmdItem.Parameters.AddWithValue("@lt", it.UnitPrice * it.Quantity);
+                                cmdItem.ExecuteNonQuery();
+                            }
 
-                        using (var cmdUpd = conn.CreateCommand())
-                        {
-                            cmdUpd.Transaction = tx;
-                            cmdUpd.CommandText = "UPDATE Products SET StockQty = StockQty - @q WHERE Id = @pid";
-                            cmdUpd.Parameters.AddWithValue("@q", it.Quantity);
-                            cmdUpd.Parameters.AddWithValue("@pid", it.ProductId);
-                            cmdUpd.ExecuteNonQuery();
-                        }
+                            using (var cmdUpd = conn.CreateCommand())
+                            {
+                                cmdUpd.Transaction = tx;
+                                cmdUpd.CommandText = "UPDATE Products SET StockQty = StockQty - @q WHERE Id = @pid";
+                                cmdUpd.Parameters.AddWithValue("@q", it.Quantity);
+                                cmdUpd.Parameters.AddWithValue("@pid", it.ProductId);
+                                cmdUpd.ExecuteNonQuery();
+                            }
 
-                        using (var cmdMv = conn.CreateCommand())
-                        {
-                            cmdMv.Transaction = tx;
-                            cmdMv.CommandText = @"
+                            using (var cmdMv = conn.CreateCommand())
+                            {
+                                cmdMv.Transaction = tx;
+                                cmdMv.CommandText = @"
 INSERT INTO StockMovements(ProductId, BarcodeSnapshot, Quantity, Type, Reason, RefType, RefId, CreatedAt, CreatedByUserId)
 VALUES(@pid, @b, @q, 'Çıkış', 'Sale', 'Sale', @rid, @dt, @uid);";
-                            cmdMv.Parameters.AddWithValue("@pid", it.ProductId);
-                            cmdMv.Parameters.AddWithValue("@b", it.BarcodeSnapshot);
-                            cmdMv.Parameters.AddWithValue("@q", -it.Quantity);
-                            cmdMv.Parameters.AddWithValue("@rid", saleId);
-                            cmdMv.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
-                            cmdMv.Parameters.AddWithValue("@uid", createdByUserId);
-                            cmdMv.ExecuteNonQuery();
+                                cmdMv.Parameters.AddWithValue("@pid", it.ProductId);
+                                cmdMv.Parameters.AddWithValue("@b", it.BarcodeSnapshot);
+                                cmdMv.Parameters.AddWithValue("@q", -it.Quantity);
+                                cmdMv.Parameters.AddWithValue("@rid", saleId);
+                                cmdMv.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+                                cmdMv.Parameters.AddWithValue("@uid", createdByUserId);
+                                cmdMv.ExecuteNonQuery();
+                            }
                         }
-                    }
 
-                    foreach (var p in payments)
-                    {
-                        if (p.Amount <= 0) continue;
-                        using (var cmdPay = conn.CreateCommand())
+                        foreach (var p in payments)
                         {
-                            cmdPay.Transaction = tx;
-                            cmdPay.CommandText = "INSERT INTO Payments(SaleId, Method, Amount, CreatedAt) VALUES(@sid,@m,@a,@dt)";
-                            cmdPay.Parameters.AddWithValue("@sid", saleId);
-                            cmdPay.Parameters.AddWithValue("@m", p.Method);
-                            cmdPay.Parameters.AddWithValue("@a", p.Amount);
-                            cmdPay.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
-                            cmdPay.ExecuteNonQuery();
+                            if (p.Amount <= 0) continue;
+                            using (var cmdPay = conn.CreateCommand())
+                            {
+                                cmdPay.Transaction = tx;
+                                cmdPay.CommandText = "INSERT INTO Payments(SaleId, Method, Amount, CreatedAt) VALUES(@sid,@m,@a,@dt)";
+                                cmdPay.Parameters.AddWithValue("@sid", saleId);
+                                cmdPay.Parameters.AddWithValue("@m", p.Method);
+                                cmdPay.Parameters.AddWithValue("@a", p.Amount);
+                                cmdPay.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+                                cmdPay.ExecuteNonQuery();
+                            }
                         }
-                    }
 
-                    // Customer balance (veresiye)
-                    if (customerId.HasValue)
-                    {
-                        var due = grandTotal - paid;
-                        if (due > 0.01m)
+                        // Customer balance (veresiye)
+                        if (customerId.HasValue)
                         {
-                            InsertCustomerTransaction(conn, tx, customerId.Value, "Sale", saleId, due);
+                            var due = grandTotal - paid;
+                            if (due > 0.01m)
+                            {
+                                InsertCustomerTransaction(conn, tx, customerId.Value, "Sale", saleId, due);
+                            }
                         }
+
+                        tx.Commit();
+                        NotifyDataChanged();
+                        return saleId;
                     }
-                    tx.Commit();
-                    NotifyDataChanged();
-                    return saleId;
+                    catch
+                    {
+                        tx.Rollback();
+                        throw;
+                    }
                 }
             }
         }
@@ -1071,7 +1673,7 @@ VALUES(@c,@m,@a,@dt,@u);
 SELECT last_insert_rowid();";
                         cmd.Parameters.AddWithValue("@c", customerId);
                         cmd.Parameters.AddWithValue("@m", method);
-                        cmd.Parameters.AddWithValue("@a", Amount);
+                        cmd.Parameters.AddWithValue("@a", amount);
                         cmd.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
                         cmd.Parameters.AddWithValue("@u", createdByUserId);
                         collectionId = (long)(cmd.ExecuteScalar() ?? 0L);
@@ -1137,118 +1739,120 @@ ORDER BY si.Id;";
                 conn.Open();
                 using (var tx = conn.BeginTransaction())
                 {
-                    long saleId;
-                    using (var cmd = conn.CreateCommand())
+                    try
                     {
-                        cmd.Transaction = tx;
-                        cmd.CommandText = "SELECT Id FROM Sales WHERE SaleNo = @no AND Status = 'Completed'";
-                        cmd.Parameters.AddWithValue("@no", saleNo);
-                        var o = cmd.ExecuteScalar();
-                        if (o == null) throw new InvalidOperationException("Satış bulunamadı veya iade edilemez durumda.");
-                        saleId = Convert.ToInt64(o);
-                    }
-
-                    // Validate max return qty per sale item
-                    foreach (var it in items)
-                    {
-                        if (it.Quantity <= 0) throw new InvalidOperationException("İade adedi 0 olamaz.");
-
-                        int soldQty;
-                        using (var cmdSold = conn.CreateCommand())
+                        long saleId;
+                        using (var cmd = conn.CreateCommand())
                         {
-                            cmdSold.Transaction = tx;
-                            cmdSold.CommandText = "SELECT Quantity FROM SaleItems WHERE Id = @id AND SaleId = @sid";
-                            cmdSold.Parameters.AddWithValue("@id", it.SaleItemId);
-                            cmdSold.Parameters.AddWithValue("@sid", saleId);
-                            soldQty = Convert.ToInt32(cmdSold.ExecuteScalar());
+                            cmd.Transaction = tx;
+                            cmd.CommandText = "SELECT Id FROM Sales WHERE SaleNo = @no AND Status = 'Completed'";
+                            cmd.Parameters.AddWithValue("@no", saleNo);
+                            var o = cmd.ExecuteScalar();
+                            if (o == null) throw new InvalidOperationException("Satış bulunamadı veya iade edilemez durumda.");
+                            saleId = Convert.ToInt64(o);
                         }
 
-                        int alreadyReturned;
-                        using (var cmdRet = conn.CreateCommand())
+                        // Validate max return qty per sale item
+                        foreach (var it in items)
                         {
-                            cmdRet.Transaction = tx;
-                            cmdRet.CommandText = @"
+                            if (it.Quantity <= 0) throw new InvalidOperationException("İade adedi 0 olamaz.");
+
+                            int soldQty;
+                            using (var cmdSold = conn.CreateCommand())
+                            {
+                                cmdSold.Transaction = tx;
+                                cmdSold.CommandText = "SELECT Quantity FROM SaleItems WHERE Id = @id AND SaleId = @sid";
+                                cmdSold.Parameters.AddWithValue("@id", it.SaleItemId);
+                                cmdSold.Parameters.AddWithValue("@sid", saleId);
+                                soldQty = Convert.ToInt32(cmdSold.ExecuteScalar());
+                            }
+
+                            int alreadyReturned;
+                            using (var cmdRet = conn.CreateCommand())
+                            {
+                                cmdRet.Transaction = tx;
+                                cmdRet.CommandText = @"
 SELECT IFNULL(SUM(ri.Quantity),0)
 FROM SaleReturnItems ri
 JOIN SaleReturns r ON r.Id = ri.SaleReturnId
 WHERE r.SaleId = @sid AND ri.SaleItemId = @si;";
-                            cmdRet.Parameters.AddWithValue("@sid", saleId);
-                            cmdRet.Parameters.AddWithValue("@si", it.SaleItemId);
-                            alreadyReturned = Convert.ToInt32(cmdRet.ExecuteScalar());
+                                cmdRet.Parameters.AddWithValue("@sid", saleId);
+                                cmdRet.Parameters.AddWithValue("@si", it.SaleItemId);
+                                alreadyReturned = Convert.ToInt32(cmdRet.ExecuteScalar());
+                            }
+
+                            if (alreadyReturned + it.Quantity > soldQty)
+                            {
+                                throw new InvalidOperationException("İade adedi satılan adedi aşamaz.");
+                            }
                         }
 
-                        if (alreadyReturned + it.Quantity > soldQty)
+                        decimal total = 0;
+                        foreach (var it in items) total += it.UnitPrice * it.Quantity;
+
+                        long returnId;
+                        using (var cmd = conn.CreateCommand())
                         {
-                            throw new InvalidOperationException("İade adedi satılan adedi aşamaz.");
-                        }
-                    }
-
-                    decimal total = 0;
-                    foreach (var it in items) total += it.UnitPrice * it.Quantity;
-
-                    long returnId;
-                    using (var cmd = conn.CreateCommand())
-                    {
-                        cmd.Transaction = tx;
-                        cmd.CommandText = @"
+                            cmd.Transaction = tx;
+                            cmd.CommandText = @"
 INSERT INTO SaleReturns(SaleId, ReturnNo, Total, CreatedAt, CreatedByUserId)
 VALUES(@sid, @no, @tot, @dt, @uid);
 SELECT last_insert_rowid();";
-                        cmd.Parameters.AddWithValue("@sid", saleId);
-                        cmd.Parameters.AddWithValue("@no", returnNo);
-                        cmd.Parameters.AddWithValue("@tot", total);
-                        cmd.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
-                        cmd.Parameters.AddWithValue("@uid", createdByUserId);
-                        returnId = (long)(cmd.ExecuteScalar() ?? 0L);
-                    }
+                            cmd.Parameters.AddWithValue("@sid", saleId);
+                            cmd.Parameters.AddWithValue("@no", returnNo);
+                            cmd.Parameters.AddWithValue("@tot", total);
+                            cmd.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+                            cmd.Parameters.AddWithValue("@uid", createdByUserId);
+                            returnId = (long)(cmd.ExecuteScalar() ?? 0L);
+                        }
 
-                    foreach (var it in items)
-                    {
-                        using (var cmdRi = conn.CreateCommand())
+                        foreach (var it in items)
                         {
-                            cmdRi.Transaction = tx;
-                            cmdRi.CommandText = @"
+                            using (var cmdRi = conn.CreateCommand())
+                            {
+                                cmdRi.Transaction = tx;
+                                cmdRi.CommandText = @"
 INSERT INTO SaleReturnItems(SaleReturnId, SaleItemId, ProductId, Quantity, UnitPrice, LineTotal)
 VALUES(@rid, @si, @pid, @q, @p, @lt);";
-                            cmdRi.Parameters.AddWithValue("@rid", returnId);
-                            cmdRi.Parameters.AddWithValue("@si", it.SaleItemId);
-                            cmdRi.Parameters.AddWithValue("@pid", it.ProductId);
-                            cmdRi.Parameters.AddWithValue("@q", it.Quantity);
-                            cmdRi.Parameters.AddWithValue("@p", it.UnitPrice);
-                            cmdRi.Parameters.AddWithValue("@lt", it.UnitPrice * it.Quantity);
-                            cmdRi.ExecuteNonQuery();
-                        }
+                                cmdRi.Parameters.AddWithValue("@rid", returnId);
+                                cmdRi.Parameters.AddWithValue("@si", it.SaleItemId);
+                                cmdRi.Parameters.AddWithValue("@pid", it.ProductId);
+                                cmdRi.Parameters.AddWithValue("@q", it.Quantity);
+                                cmdRi.Parameters.AddWithValue("@p", it.UnitPrice);
+                                cmdRi.Parameters.AddWithValue("@lt", it.UnitPrice * it.Quantity);
+                                cmdRi.ExecuteNonQuery();
+                            }
 
-                        using (var cmdUpd = conn.CreateCommand())
-                        {
-                            cmdUpd.Transaction = tx;
-                            cmdUpd.CommandText = "UPDATE Products SET StockQty = StockQty + @q WHERE Id = @pid";
-                            cmdUpd.Parameters.AddWithValue("@q", it.Quantity);
-                            cmdUpd.Parameters.AddWithValue("@pid", it.ProductId);
-                            cmdUpd.ExecuteNonQuery();
-                        }
+                            using (var cmdUpd = conn.CreateCommand())
+                            {
+                                cmdUpd.Transaction = tx;
+                                cmdUpd.CommandText = "UPDATE Products SET StockQty = StockQty + @q WHERE Id = @pid";
+                                cmdUpd.Parameters.AddWithValue("@q", it.Quantity);
+                                cmdUpd.Parameters.AddWithValue("@pid", it.ProductId);
+                                cmdUpd.ExecuteNonQuery();
+                            }
 
-                        using (var cmdMv = conn.CreateCommand())
-                        {
-                            cmdMv.Transaction = tx;
-                            cmdMv.CommandText = @"
+                            using (var cmdMv = conn.CreateCommand())
+                            {
+                                cmdMv.Transaction = tx;
+                                cmdMv.CommandText = @"
 INSERT INTO StockMovements(ProductId, BarcodeSnapshot, Quantity, Type, Reason, RefType, RefId, CreatedAt, CreatedByUserId)
 VALUES(@pid, @b, @q, 'Giriş', 'Return', 'Return', @ref, @dt, @uid);";
-                            cmdMv.Parameters.AddWithValue("@pid", it.ProductId);
-                            cmdMv.Parameters.AddWithValue("@b", it.BarcodeSnapshot);
-                            cmdMv.Parameters.AddWithValue("@q", it.Quantity);
-                            cmdMv.Parameters.AddWithValue("@ref", returnId);
-                            cmdMv.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
-                            cmdMv.Parameters.AddWithValue("@uid", createdByUserId);
-                            cmdMv.ExecuteNonQuery();
+                                cmdMv.Parameters.AddWithValue("@pid", it.ProductId);
+                                cmdMv.Parameters.AddWithValue("@b", it.BarcodeSnapshot);
+                                cmdMv.Parameters.AddWithValue("@q", it.Quantity);
+                                cmdMv.Parameters.AddWithValue("@ref", returnId);
+                                cmdMv.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+                                cmdMv.Parameters.AddWithValue("@uid", createdByUserId);
+                                cmdMv.ExecuteNonQuery();
+                            }
                         }
-                    }
 
-                    // If fully returned, mark sale as Returned
-                    using (var cmdStatus = conn.CreateCommand())
-                    {
-                        cmdStatus.Transaction = tx;
-                        cmdStatus.CommandText = @"
+                        // If fully returned, mark sale as Returned
+                        using (var cmdStatus = conn.CreateCommand())
+                        {
+                            cmdStatus.Transaction = tx;
+                            cmdStatus.CommandText = @"
 UPDATE Sales
 SET Status = CASE 
   WHEN NOT EXISTS (
@@ -1262,13 +1866,238 @@ SET Status = CASE
   ELSE 'Completed'
 END
 WHERE Id = @sid;";
-                        cmdStatus.Parameters.AddWithValue("@sid", saleId);
-                        cmdStatus.ExecuteNonQuery();
-                    }
+                            cmdStatus.Parameters.AddWithValue("@sid", saleId);
+                            cmdStatus.ExecuteNonQuery();
+                        }
 
-                    tx.Commit();
-                    NotifyDataChanged();
-                    return returnId;
+                        tx.Commit();
+                        NotifyDataChanged();
+                        return returnId;
+                    }
+                    catch
+                    {
+                        tx.Rollback();
+                        throw;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Teklifi tek bir veritabanı transaction'ı içinde satışa dönüştürür.
+        /// EF DbContext (WarehouseContext) ve Raw SQL aynı SQLite bağlantısını ve transaction'ını paylaşır.
+        /// Stok kontrolü transaction içinde yapılır; yetersiz stok durumunda tüm işlemler geri alınır (Rollback).
+        /// </summary>
+        public static long ConvertQuoteToSale(long quoteId, string paymentMethod, long createdByUserId, out string generatedSaleNo)
+        {
+            generatedSaleNo = null;
+
+            using (var conn = GetConnection())
+            {
+                conn.Open();
+                using (var tx = conn.BeginTransaction())
+                {
+                    try
+                    {
+                        using (var efContext = new DataAccess.WarehouseContext(conn, contextOwnsConnection: false))
+                        {
+                            efContext.Database.UseTransaction(tx);
+
+                            var quote = efContext.Quotes.Include("QuoteItems").FirstOrDefault(q => q.Id == quoteId);
+                            if (quote == null)
+                            {
+                                throw new InvalidOperationException($"Teklif bulunamadı (ID: {quoteId}).");
+                            }
+
+                            if (string.Equals(quote.Status, "Satışa Dönüştürüldü", StringComparison.OrdinalIgnoreCase))
+                            {
+                                throw new InvalidOperationException($"'{quote.QuoteNo}' numaralı teklif zaten daha önce satışa dönüştürülmüştür.");
+                            }
+
+                            if (quote.QuoteItems == null || quote.QuoteItems.Count == 0)
+                            {
+                                throw new InvalidOperationException("Teklifte satılacak ürün kalemi bulunmamaktadır.");
+                            }
+
+                            // 1. Stok Kontrolü (Transaction içinde)
+                            foreach (var item in quote.QuoteItems)
+                            {
+                                if (item.Quantity <= 0)
+                                {
+                                    throw new InvalidOperationException($"Teklif kaleminde geçersiz miktar ({item.Quantity}): {item.ProductName}");
+                                }
+
+                                decimal currentStock;
+                                using (var cmdStock = conn.CreateCommand())
+                                {
+                                    cmdStock.Transaction = tx;
+                                    cmdStock.CommandText = "SELECT StockQty FROM Products WHERE Id = @pid AND IsActive = 1";
+                                    cmdStock.Parameters.AddWithValue("@pid", item.ProductId);
+                                    var scalar = cmdStock.ExecuteScalar();
+                                    if (scalar == null || scalar == DBNull.Value)
+                                    {
+                                        throw new InvalidOperationException($"Ürün veritabanında aktif olarak bulunamadı: {item.ProductName} (Barkod: {item.Barcode})");
+                                    }
+                                    currentStock = Convert.ToDecimal(scalar);
+                                }
+
+                                if (currentStock < item.Quantity)
+                                {
+                                    throw new InvalidOperationException($"Yetersiz stok! Ürün: {item.ProductName} (Barkod: {item.Barcode}) - Mevcut Stok: {currentStock:N2}, Teklif Edilen: {item.Quantity:N2}. İşlem iptal edildi.");
+                                }
+                            }
+
+                            // 2. Satış Numarası Üret ve Sales Tablosuna Ekle
+                            string saleNo = "S-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + quote.Id;
+                            generatedSaleNo = saleNo;
+
+                            long saleId;
+                            using (var cmdSale = conn.CreateCommand())
+                            {
+                                cmdSale.Transaction = tx;
+                                cmdSale.CommandText = @"
+INSERT INTO Sales(SaleNo, CustomerId, Subtotal, DiscountTotal, GrandTotal, Status, CreatedAt, CreatedByUserId)
+VALUES(@no, @cid, @sub, @disc, @grand, 'Completed', @dt, @uid);
+SELECT last_insert_rowid();";
+                                cmdSale.Parameters.AddWithValue("@no", saleNo);
+                                cmdSale.Parameters.AddWithValue("@cid", quote.CustomerId.HasValue ? (object)quote.CustomerId.Value : DBNull.Value);
+                                cmdSale.Parameters.AddWithValue("@sub", quote.Subtotal);
+                                cmdSale.Parameters.AddWithValue("@disc", quote.DiscountTotal);
+                                cmdSale.Parameters.AddWithValue("@grand", quote.GrandTotal);
+                                cmdSale.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+                                cmdSale.Parameters.AddWithValue("@uid", createdByUserId);
+                                saleId = (long)(cmdSale.ExecuteScalar() ?? 0L);
+                            }
+
+                            // 3. Kalemleri Ekle, Stokları Düşür, Stok Hareketlerini Kaydet
+                            foreach (var item in quote.QuoteItems)
+                            {
+                                using (var cmdItem = conn.CreateCommand())
+                                {
+                                    cmdItem.Transaction = tx;
+                                    cmdItem.CommandText = @"
+INSERT INTO SaleItems(SaleId, ProductId, BarcodeSnapshot, NameSnapshot, UnitSnapshot, UnitPrice, Quantity, LineTotal)
+VALUES(@sid, @pid, @b, @n, @u, @p, @q, @lt);";
+                                    cmdItem.Parameters.AddWithValue("@sid", saleId);
+                                    cmdItem.Parameters.AddWithValue("@pid", item.ProductId);
+                                    cmdItem.Parameters.AddWithValue("@b", item.Barcode ?? "");
+                                    cmdItem.Parameters.AddWithValue("@n", item.ProductName ?? "");
+                                    cmdItem.Parameters.AddWithValue("@u", string.IsNullOrEmpty(item.Unit) ? "Adet" : item.Unit);
+                                    cmdItem.Parameters.AddWithValue("@p", item.UnitPrice);
+                                    cmdItem.Parameters.AddWithValue("@q", item.Quantity);
+                                    cmdItem.Parameters.AddWithValue("@lt", item.LineTotal);
+                                    cmdItem.ExecuteNonQuery();
+                                }
+
+                                using (var cmdUpd = conn.CreateCommand())
+                                {
+                                    cmdUpd.Transaction = tx;
+                                    cmdUpd.CommandText = "UPDATE Products SET StockQty = StockQty - @q WHERE Id = @pid";
+                                    cmdUpd.Parameters.AddWithValue("@q", item.Quantity);
+                                    cmdUpd.Parameters.AddWithValue("@pid", item.ProductId);
+                                    cmdUpd.ExecuteNonQuery();
+                                }
+
+                                using (var cmdMv = conn.CreateCommand())
+                                {
+                                    cmdMv.Transaction = tx;
+                                    cmdMv.CommandText = @"
+INSERT INTO StockMovements(ProductId, BarcodeSnapshot, Quantity, Type, Reason, RefType, RefId, CreatedAt, CreatedByUserId)
+VALUES(@pid, @b, @q, 'Çıkış', 'Teklif Satışı', 'Sale', @rid, @dt, @uid);";
+                                    cmdMv.Parameters.AddWithValue("@pid", item.ProductId);
+                                    cmdMv.Parameters.AddWithValue("@b", item.Barcode ?? "");
+                                    cmdMv.Parameters.AddWithValue("@q", -item.Quantity);
+                                    cmdMv.Parameters.AddWithValue("@rid", saleId);
+                                    cmdMv.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+                                    cmdMv.Parameters.AddWithValue("@uid", createdByUserId);
+                                    cmdMv.ExecuteNonQuery();
+                                }
+                            }
+
+                            // 4. Ödeme / Cari Bakiye Kaydı
+                            string method = string.IsNullOrWhiteSpace(paymentMethod) ? "Nakit" : paymentMethod.Trim();
+                            if (method.Equals("Veresiye", StringComparison.OrdinalIgnoreCase) || method.Equals("Açık Hesap", StringComparison.OrdinalIgnoreCase))
+                            {
+                                if (quote.CustomerId.HasValue)
+                                {
+                                    InsertCustomerTransaction(conn, tx, quote.CustomerId.Value, "Sale", saleId, quote.GrandTotal);
+                                }
+                                else
+                                {
+                                    throw new InvalidOperationException("Müşteri seçilmemiş bir teklif veresiye olarak satılamaz. Lütfen önce geçerli bir müşteri tanımlayın.");
+                                }
+                            }
+                            else
+                            {
+                                using (var cmdPay = conn.CreateCommand())
+                                {
+                                    cmdPay.Transaction = tx;
+                                    cmdPay.CommandText = "INSERT INTO Payments(SaleId, Method, Amount, CreatedAt) VALUES(@sid, @m, @a, @dt)";
+                                    cmdPay.Parameters.AddWithValue("@sid", saleId);
+                                    cmdPay.Parameters.AddWithValue("@m", method);
+                                    cmdPay.Parameters.AddWithValue("@a", quote.GrandTotal);
+                                    cmdPay.Parameters.AddWithValue("@dt", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+                                    cmdPay.ExecuteNonQuery();
+                                }
+                            }
+
+                            // 5. Teklif Durumunu EF Üzerinden Güncelle
+                            quote.Status = "Satışa Dönüştürüldü";
+                            efContext.SaveChanges();
+
+                            tx.Commit();
+                            NotifyDataChanged();
+                            return saleId;
+                        }
+                    }
+                    catch
+                    {
+                        tx.Rollback();
+                        throw;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Ürünlerin mevcut StockQty değerleri ile StockMovements tablosundaki hareketlerin toplamını karşılaştırır.
+        /// Uyumsuzluk olan ürünleri farklarıyla birlikte listeler.
+        /// Asla otomatik düzeltme yapmaz, sadece raporlar.
+        /// </summary>
+        public static DataTable GetStockConsistencyReport(bool onlyDiscrepancies = true)
+        {
+            using (var conn = GetConnection())
+            using (var cmd = conn.CreateCommand())
+            {
+                conn.Open();
+                string sql = @"
+SELECT 
+    p.Id AS ProductId,
+    p.Barcode AS Barcode,
+    p.Name AS ProductName,
+    IFNULL(p.Unit, 'Adet') AS Unit,
+    ROUND(p.StockQty, 3) AS CurrentStockQty,
+    ROUND(IFNULL(SUM(sm.Quantity), 0), 3) AS TotalMovementQty,
+    ROUND(p.StockQty - IFNULL(SUM(sm.Quantity), 0), 3) AS Difference
+FROM Products p
+LEFT JOIN StockMovements sm ON sm.ProductId = p.Id
+WHERE p.IsActive = 1
+GROUP BY p.Id, p.Barcode, p.Name, p.Unit, p.StockQty ";
+
+                if (onlyDiscrepancies)
+                {
+                    sql += "HAVING ROUND(ABS(p.StockQty - IFNULL(SUM(sm.Quantity), 0)), 4) > 0.0001 ";
+                }
+
+                sql += "ORDER BY ABS(p.StockQty - IFNULL(SUM(sm.Quantity), 0)) DESC, p.Name;";
+
+                cmd.CommandText = sql;
+
+                using (var da = new SQLiteDataAdapter(cmd))
+                {
+                    var dt = new DataTable();
+                    da.Fill(dt);
+                    return dt;
                 }
             }
         }

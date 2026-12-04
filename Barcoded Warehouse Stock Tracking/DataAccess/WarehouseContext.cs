@@ -9,6 +9,11 @@ namespace Barcoded_Warehouse_Stock_Tracking.DataAccess
 {
     public class WarehouseContext : DbContext
     {
+        public WarehouseContext(System.Data.Common.DbConnection existingConnection, bool contextOwnsConnection)
+            : base(existingConnection, contextOwnsConnection)
+        {
+        }
+
         public WarehouseContext() : base(GetConnection(), true)
         {
             try
@@ -94,14 +99,14 @@ namespace Barcoded_Warehouse_Stock_Tracking.DataAccess
                     if (count == 0)
                     {
                         Database.ExecuteSqlCommand(@"
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Kutu Profil', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Sanayi & Boru', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Sac Grubu (DKP/Siyah/Galvaniz)', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Dolu Demir & Lama', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Köşebent & NPU/NPI', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Paslanmaz Çelik', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Alüminyum', datetime('now'));
-                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Hırdavat & Bağlantı', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('İşlemci (CPU)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Ekran Kartı (GPU)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Anakart', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('RAM (Bellek)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Depolama (SSD & HDD)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Kasa & Güç Kaynağı (PSU)', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Soğutma & Fan', datetime('now'));
+                            INSERT INTO Categories (Name, CreatedAt) VALUES ('Monitör & Çevre Birimleri', datetime('now'));
                         ");
                     }
                 } 

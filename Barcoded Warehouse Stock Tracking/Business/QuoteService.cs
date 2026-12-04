@@ -97,6 +97,28 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
             return false;
         }
 
+        /// <summary>
+        /// Teklifi tek bir atomik transaction içinde satışa dönüştürür.
+        /// EF ve Raw SQL aynı transaction'a katılır.
+        /// Stok kontrolü transaction içinde yapılır, stok yetersizse işlem iptal edilir.
+        /// </summary>
+        public bool ConvertQuoteToSale(long quoteId, string paymentMethod, long createdByUserId, out string generatedSaleNo, out string errorMessage)
+        {
+            errorMessage = string.Empty;
+            generatedSaleNo = null;
+
+            try
+            {
+                Database.ConvertQuoteToSale(quoteId, paymentMethod, createdByUserId, out generatedSaleNo);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                errorMessage = ex.Message;
+                return false;
+            }
+        }
+
         public bool GenerateQuotePdf(Quote quote, List<QuoteItem> items, string pdfPath, out string errorMessage)
         {
             errorMessage = string.Empty;
@@ -128,7 +150,7 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
                 PdfPCell cellLeft = new PdfPCell();
                 cellLeft.Border = Rectangle.NO_BORDER;
                 cellLeft.AddElement(new Paragraph("FİYAT TEKLİF FORMU", fontTitle));
-                cellLeft.AddElement(new Paragraph("Poseidon Yazılım - Barkodlu Depo & Stok Sistemleri", fontSub));
+                cellLeft.AddElement(new Paragraph("Poseidon Depo Stok - Barkodlu Depo & Stok Takip Sistemi", fontSub));
                 headerTable.AddCell(cellLeft);
 
                 PdfPCell cellRight = new PdfPCell();

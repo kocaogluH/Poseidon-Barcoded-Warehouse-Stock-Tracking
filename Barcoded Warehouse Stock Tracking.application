@@ -7,14 +7,14 @@
     <framework targetVersion="4.8" profile="Full" supportedRuntime="4.0.30319" />
   </compatibleFrameworks>
   <dependency>
-    <dependentAssembly dependencyType="install" codebase="Barcoded Warehouse Stock Tracking.exe.manifest" size="11397">
+    <dependentAssembly dependencyType="install" codebase="Barcoded Warehouse Stock Tracking.exe.manifest" size="12081">
       <assemblyIdentity name="Barcoded Warehouse Stock Tracking.exe" version="1.0.0.2" publicKeyToken="0000000000000000" language="neutral" processorArchitecture="x86" type="win32" />
       <hash>
         <dsig:Transforms>
           <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
         </dsig:Transforms>
         <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
-        <dsig:DigestValue>RKHZDn9SDX+fiDEUNf5ziJ6x9VYQTL4cXhTTWSIygxc=</dsig:DigestValue>
+        <dsig:DigestValue>/QPUS5YMyVCU1x2BeKKAzxkeOa3efWUvXkCuV/bs9PQ=</dsig:DigestValue>
       </hash>
     </dependentAssembly>
   </dependency>

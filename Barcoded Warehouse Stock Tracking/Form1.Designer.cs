@@ -474,7 +474,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
             this.Controls.Add(this.tabControl);
             this.Name = "Form1";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "Poseidon Yazılım — Depo & Stok Takip Sistemi";
+            this.Text = "Poseidon Depo Stok";
             this.Load += new System.EventHandler(this.Form1_Load);
             this.tabControl.ResumeLayout(false);
             this.tabProducts.ResumeLayout(false);

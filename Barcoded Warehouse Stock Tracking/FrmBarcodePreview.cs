@@ -100,7 +100,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
             card.Controls.Add(lblInfo);
             this.Controls.Add(card);
 
-            // Kırılabilir Seçeneği (HATAY METAL Özelleştirmesi)
+            // Kırılabilir Seçeneği (Poseidon Depo Stok Özelleştirmesi)
             chkFragile = new Guna2CheckBox
             {
                 Text = "🍷 Kırılabilir Logosu Ekle (Hassas ürün uyarısı basar)",
@@ -162,7 +162,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
                     using (var fontFragile = new Font("Segoe UI", 8, FontStyle.Bold))
                     {
                         string infoText = $"{_productName} - {_priceText} TL";
-                        g.DrawString("Poseidon Stok", fontSub, Brushes.Black, new PointF(20, 10));
+                        g.DrawString(string.IsNullOrWhiteSpace(FeatureManager.CompanyName) ? "Poseidon Depo Stok" : FeatureManager.CompanyName, fontSub, Brushes.Black, new PointF(20, 10));
                         g.DrawImage(_barcodeImage, new Rectangle(20, 30, 260, 60));
                         g.DrawString(infoText, fontTitle, Brushes.Black, new PointF(20, 95));
                         

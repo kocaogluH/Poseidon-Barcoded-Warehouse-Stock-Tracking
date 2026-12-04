@@ -415,10 +415,10 @@ namespace Barcoded_Warehouse_Stock_Tracking
                     int y = 10;
 
                     // HEADER
-                    g.DrawString("MİYUKİ ATELİER", fTitle, Brushes.Black, 10, y); y += 20;
-                    g.DrawString("Yeniçağ Mah. Yarım Tepe Sk. No: 38\\B", fSmall, Brushes.Black, 10, y); y += 12;
-                    g.DrawString("Defne / HATAY", fSmall, Brushes.Black, 10, y); y += 12;
-                    g.DrawString("Tel: 0530 626 90 99", fSmall, Brushes.Black, 10, y); y += 18;
+                    string compName = string.IsNullOrWhiteSpace(FeatureManager.CompanyName) ? "Poseidon Depo Stok" : FeatureManager.CompanyName;
+                    string compSub = string.IsNullOrWhiteSpace(FeatureManager.CompanySubTitle) ? "Barkodlu Depo & Stok Takip Sistemi" : FeatureManager.CompanySubTitle;
+                    g.DrawString(compName, fTitle, Brushes.Black, 10, y); y += 20;
+                    g.DrawString(compSub, fSmall, Brushes.Black, 10, y); y += 16;
                     
                     g.DrawString("Fiş No: " + saleNo, fBody, Brushes.Black, 10, y); y += 15;
                     g.DrawString(DateTime.Now.ToString("g"), fBody, Brushes.Black, 10, y); y += 20;

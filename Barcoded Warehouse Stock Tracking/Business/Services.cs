@@ -176,6 +176,8 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
 
         public bool QuickStockIn(WarehouseContext context, long productId, decimal addQty, string reason, long? userId)
         {
+            if (addQty <= 0) throw new ArgumentException("Eklenecek miktar 0'dan büyük olmalıdır.", nameof(addQty));
+
             var p = context.Products.Find(productId);
             if (p == null) return false;
 
@@ -249,6 +251,11 @@ namespace Barcoded_Warehouse_Stock_Tracking.Business
             context.SaveChanges();
             Database.NotifyDataChanged();
             return products.Count;
+        }
+
+        public System.Data.DataTable GetStockConsistencyReport(bool onlyDiscrepancies = true)
+        {
+            return Database.GetStockConsistencyReport(onlyDiscrepancies);
         }
     }
 

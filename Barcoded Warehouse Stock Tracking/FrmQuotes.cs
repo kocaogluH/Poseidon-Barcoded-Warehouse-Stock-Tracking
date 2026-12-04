@@ -41,6 +41,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
         private Guna2ComboBox _cmbStatusFilter;
         private Guna2DataGridView _gridQuotes;
         private Guna2Button _btnPdfExport;
+        private Guna2Button _btnConvertToSale;
         private Guna2ComboBox _cmbChangeStatus;
 
         private List<QuoteItem> _currentQuoteItems = new List<QuoteItem>();
@@ -297,34 +298,46 @@ namespace Barcoded_Warehouse_Stock_Tracking
                 BorderRadius = 6,
                 Location = new Point(115, 12)
             };
-            _cmbStatusFilter.Items.AddRange(new object[] { "Tümü", "Beklemede", "Kabul Edildi", "Reddedildi" });
+            _cmbStatusFilter.Items.AddRange(new object[] { "Tümü", "Beklemede", "Kabul Edildi", "Reddedildi", "Satışa Dönüştürüldü" });
             _cmbStatusFilter.SelectedIndex = 0;
             _cmbStatusFilter.SelectedIndexChanged += (s, e) => LoadQuotesList();
 
             _btnPdfExport = new Guna2Button
             {
                 Text = "📄  Seçili Teklifi PDF Yazdır",
-                Size = new Size(200, 38),
+                Size = new Size(190, 38),
                 BorderRadius = 6,
                 FillColor = UiTheme.PrimaryDark,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Location = new Point(300, 12)
+                Location = new Point(290, 12)
             };
             _btnPdfExport.Click += (s, e) => PrintSelectedQuotePdf();
 
-            Label lblChg = new Label { Text = "Durum Değiştir:", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = UiTheme.TextPrimary, AutoSize = true, Location = new Point(520, 18) };
+            _btnConvertToSale = new Guna2Button
+            {
+                Text = "🛒  Satışa Dönüştür",
+                Size = new Size(180, 38),
+                BorderRadius = 6,
+                FillColor = Color.FromArgb(40, 167, 69),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Location = new Point(495, 12)
+            };
+            _btnConvertToSale.Click += (s, e) => ConvertToSaleAction();
+
+            Label lblChg = new Label { Text = "Durum Değiştir:", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = UiTheme.TextPrimary, AutoSize = true, Location = new Point(690, 18) };
             _cmbChangeStatus = new Guna2ComboBox
             {
                 Size = new Size(160, 36),
                 BorderRadius = 6,
-                Location = new Point(630, 12)
+                Location = new Point(800, 12)
             };
-            _cmbChangeStatus.Items.AddRange(new object[] { "Beklemede", "Kabul Edildi", "Reddedildi" });
+            _cmbChangeStatus.Items.AddRange(new object[] { "Beklemede", "Kabul Edildi", "Reddedildi", "Satışa Dönüştürüldü" });
             _cmbChangeStatus.SelectedIndexChanged += ChangeQuoteStatus;
 
             pnlTopFilter.Controls.Add(lblF);
             pnlTopFilter.Controls.Add(_cmbStatusFilter);
             pnlTopFilter.Controls.Add(_btnPdfExport);
+            pnlTopFilter.Controls.Add(_btnConvertToSale);
             pnlTopFilter.Controls.Add(lblChg);
             pnlTopFilter.Controls.Add(_cmbChangeStatus);
 
@@ -603,6 +616,61 @@ namespace Barcoded_Warehouse_Stock_Tracking
             {
                 MessageBox.Show($"Teklif durumu '{newStatus}' olarak güncellendi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 LoadQuotesList();
+            }
+        }
+
+        private void ConvertToSaleAction()
+        {
+            if (_gridQuotes.SelectedRows.Count == 0)
+            {
+                MessageBox.Show("Lütfen satışa dönüştürmek istediğiniz teklifi seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            var qRow = _gridQuotes.SelectedRows[0].DataBoundItem as Quote;
+            if (qRow == null) return;
+
+            if (string.Equals(qRow.Status, "Satışa Dönüştürüldü", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("Bu teklif zaten daha önce satışa dönüştürülmüştür.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var fullQuote = _quoteService.GetQuoteById(qRow.Id);
+            if (fullQuote == null)
+            {
+                MessageBox.Show("Teklif detayları yüklenemedi.", "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            string msg = $"Teklif No: {fullQuote.QuoteNo}\n" +
+                         $"Müşteri: {fullQuote.CustomerName ?? "Genel Müşteri"}\n" +
+                         $"Genel Toplam: {fullQuote.GrandTotal:N2} ₺\n\n" +
+                         $"Bu teklifi satışa dönüştürmek, ürün stoklarını düşürmek ve resmi satış kaydı oluşturmak istiyor musunuz?";
+
+            if (MessageBox.Show(msg, "Teklifi Satışa Dönüştür", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            string paymentMethod = "Nakit";
+            if (fullQuote.CustomerId.HasValue)
+            {
+                var dr = MessageBox.Show("Ödeme yöntemi Veresiye / Açık Hesap olarak mı kaydedilsin?\n\n(Evet = Müşteri Bakiyesine Borç Yazılır, Hayır = Peşin Nakit Tahsil Edildi)", "Ödeme Yöntemi", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                if (dr == DialogResult.Cancel) return;
+                if (dr == DialogResult.Yes) paymentMethod = "Veresiye";
+                else paymentMethod = "Nakit";
+            }
+
+            long userId = Session.UserId ?? 0;
+            if (_quoteService.ConvertQuoteToSale(fullQuote.Id, paymentMethod, userId, out string saleNo, out string err))
+            {
+                MessageBox.Show($"Teklif başarıyla satışa dönüştürüldü!\n\nSatış No: {saleNo}\nÖdeme Yöntemi: {paymentMethod}", "İşlem Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                LoadQuotesList();
+            }
+            else
+            {
+                MessageBox.Show("Satışa dönüştürme işlemi başarısız oldu:\n\n" + err, "İşlem Reddedildi / Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

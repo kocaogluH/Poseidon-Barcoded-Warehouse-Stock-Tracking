@@ -699,6 +699,7 @@ namespace Barcoded_Warehouse_Stock_Tracking
                 FeatureManager.EnableFragileOption = chkFragileOption.Checked;
                 FeatureManager.EnableCustomerBalance = chkCustomerBalance.Checked;
                 FeatureManager.SaveConfig();
+                Database.NotifyDataChanged();
 
                 MessageBox.Show("İşletme özelleştirmeleri ve modül ayarları başarıyla kaydedildi!", "Başarılı", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -737,11 +738,31 @@ namespace Barcoded_Warehouse_Stock_Tracking
 
             if (confirm2 != DialogResult.Yes) return;
 
+            // 3. Güvenlik Doğrulaması: Kullanıcı giriş şifresi onayı
+            using (var pwdConfirm = new FrmPasswordConfirm())
+            {
+                if (pwdConfirm.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+            }
+
             try
             {
                 Database.ResetAllData();
+                FeatureManager.ResetToDefaults();
+                Database.NotifyDataChanged();
+
+                // Ayarlar ekranındaki kontrolleri fabrika ayarlarına güncelle
+                txtCompanyName.Text = FeatureManager.CompanyName ?? "";
+                txtCompanySubTitle.Text = FeatureManager.CompanySubTitle ?? "";
+                chkMetalCalc.Checked = FeatureManager.EnableMetalCalculator;
+                chkGlassSection.Checked = FeatureManager.EnableGlassSection;
+                chkFragileOption.Checked = FeatureManager.EnableFragileOption;
+                chkCustomerBalance.Checked = FeatureManager.EnableCustomerBalance;
+
                 MessageBox.Show(
-                    "Tüm veriler başarıyla sıfırlandı ve fabrika ayarlarına döndürüldü.\n\n" +
+                    "Tüm veriler ve ayarlar başarıyla sıfırlandı ve fabrika ayarlarına döndürüldü.\n\n" +
                     "İşlem öncesi verilerinizin otomatik yedeği 'Belgelerim/BarcodedWarehouse_Backups' klasörüne kaydedilmiştir.",
                     "Sıfırlama Tamamlandı",
                     MessageBoxButtons.OK,

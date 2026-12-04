@@ -1,0 +1,25 @@
+﻿Barkod;Ürün Adı;Kategori;Birim;Malzeme Türü;Kalite Standartı;Birim Fiyat;Maliyet Fiyatı;KDV Oranı;Stok Miktarı;Kritik Stok;Depo / Raf Konumu
+8690002001011;AMD Ryzen 5 7600X 4.7GHz AM5 İşlemci;İşlemci (CPU);Adet;İşlemci;AM5 / 6 Çekirdek;7890,00;6450,00;20;22;5;A-01
+8690002001035;AMD Ryzen 7 7800X3D 4.2GHz AM5 İşlemci;İşlemci (CPU);Adet;İşlemci;AM5 / 3D V-Cache;15490,00;12900,00;20;4;6;A-03
+8690002007013;Arctic Liquid Freezer III 360 ARGB Sıvı Soğutucu;Soğutma & Fan;Adet;Sıvı Soğutma;360mm Radyatör;4850,00;3900,00;20;3;6;G-01
+8690002002018;ASUS Dual GeForce RTX 4060 OC 8GB GDDR6;Ekran Kartı (GPU);Adet;Ekran Kartı;PCIe 4.0 / 8GB;13490,00;11200,00;20;17;5;B-01
+8690002003022;ASUS TUF Gaming B760M-Plus WIFI II Anakart;Anakart;Adet;Anakart;LGA1700 / DDR5 / mATX;6990,00;5800,00;20;15;5;C-02
+8690002008010;"ASUS TUF Gaming VG27AQ 27"" 2K 165Hz IPS Monitör";Monitör & Çevre Birimleri;Adet;Monitör;2560x1440 / 1ms IPS;9690,00;7800,00;20;13;5;H-01
+8690002006016;Corsair 4000D Airflow Temperli Cam Mid-Tower Kasa;Kasa & Güç Kaynağı (PSU);Adet;Bilgisayar Kasası;ATX / Mid-Tower;3890,00;3100,00;20;16;5;F-01
+8690002004012;Corsair Vengeance RGB 32GB (2x16) DDR5 6000MHz;RAM (Bellek);Adet;RAM;DDR5 CL30;4690,00;3850,00;20;34;8;D-01
+8690002004036;G.Skill Trident Z5 Neo RGB 64GB (2x32) DDR5;RAM (Bellek);Adet;RAM;DDR5 6000MHz EXPO;9490,00;7900,00;20;14;4;D-03
+8690002003039;Gigabyte X670E Aorus Master AM5 Anakart;Anakart;Adet;Anakart;AM5 / PCIe 5.0 / E-ATX;19890,00;16500,00;20;8;3;C-03
+8690002001028;Intel Core i5-14600K 3.5GHz LGA1700 İşlemci;İşlemci (CPU);Adet;İşlemci;LGA1700 / 14 Çekirdek;11250,00;9200,00;20;16;5;A-02
+8690002004029;Kingston Fury Beast 16GB (2x8) DDR4 3600MHz;RAM (Bellek);Adet;RAM;DDR4 CL17;1850,00;1450,00;20;45;10;D-02
+8690002005026;Kingston KC3000 2TB 7000MB/s NVMe M.2 SSD;Depolama (SSD & HDD);Adet;NVMe SSD;PCIe 4.0 x4;6290,00;5100,00;20;22;6;E-02
+8690002007037;Lian Li UNI FAN SL-INF 120 ARGB 3'lü Fan Seti;Soğutma & Fan;Kutu;Kasa Fanı;120mm PWM / Kontrolcülü;3450,00;2750,00;20;14;6;G-03
+8690002008027;Logitech G Pro X Superlight 2 Kablosuz Mouse;Monitör & Çevre Birimleri;Adet;Mouse;HERO 2 32K / 60g;5190,00;4100,00;20;27;8;H-02
+8690002003015;MSI B650 Gaming Plus WIFI AM5 ATX Anakart;Anakart;Adet;Anakart;AM5 / DDR5 / ATX;7450,00;6100,00;20;19;5;C-01
+8690002002025;MSI Gaming X Slim RTX 4070 Super 12GB;Ekran Kartı (GPU);Adet;Ekran Kartı;PCIe 4.0 / 12GB;29490,00;24800,00;20;3;5;B-02
+8690002006023;MSI MAG A750GL PCIE5 750W 80+ Gold Modüler PSU;Kasa & Güç Kaynağı (PSU);Adet;Güç Kaynağı;ATX 3.0 / 80+ Gold;4290,00;3450,00;20;22;6;F-02
+8690002006030;NZXT H9 Flow Çift Bölmeli ATX Oyuncu Kasası;Kasa & Güç Kaynağı (PSU);Adet;Bilgisayar Kasası;ATX / Dual-Chamber;6690,00;5400,00;20;10;4;F-03
+8690002005019;Samsung 990 PRO 1TB 7450MB/s NVMe M.2 SSD;Depolama (SSD & HDD);Adet;NVMe SSD;PCIe 4.0 x4;3950,00;3200,00;20;36;10;E-01
+8690002002032;Sapphire Pulse AMD Radeon RX 7800 XT 16GB;Ekran Kartı (GPU);Adet;Ekran Kartı;PCIe 4.0 / 16GB;22750,00;18900,00;20;12;4;B-03
+8690002005033;"Seagate Barracuda 2TB 7200RPM 3.5"" SATA HDD";Depolama (SSD & HDD);Adet;HDD;SATA III 256MB;2350,00;1850,00;20;27;8;E-03
+8690002008034;SteelSeries Apex Pro TKL Mekanik Oyuncu Klavyesi;Monitör & Çevre Birimleri;Adet;Klavye;OmniPoint 2.0 / TKL;6990,00;5600,00;20;18;5;H-03
+8690002007020;Thermalright Peerless Assassin 120 SE Hava Soğutucu;Soğutma & Fan;Adet;Hava Soğutucu;Çift Kule / 6 Isı Borusu;1650,00;1250,00;20;28;8;G-02
